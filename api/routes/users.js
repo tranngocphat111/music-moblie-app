@@ -15,6 +15,13 @@ const JWT_SECRET = process.env.JWT_SECRET;
 const REFRESH_TOKEN_SECRET =
   process.env.REFRESH_TOKEN_SECRET || JWT_SECRET + "_refresh";
 
+// Helper function to find user by user_id or email
+const findUserByIdentifier = async (identifier) => {
+  return await User.findOne({ 
+    $or: [{ user_id: identifier }, { email: identifier }] 
+  });
+};
+
 // Helper function to generate tokens
 const generateTokens = (user) => {
   const accessToken = jwt.sign(
@@ -437,10 +444,10 @@ router.post("/logout-all", authenticateToken, async (req, res) => {
 
 // ============ PLAYLIST ROUTES ============
 
-// Get all playlists for a user
+// Get all playlists for a user (accepts user_id or email)
 router.get("/:userId/playlists", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await findUserByIdentifier(req.params.userId);
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -453,7 +460,7 @@ router.get("/:userId/playlists", async (req, res) => {
 // Get favorite songs for a user
 router.get("/:userId/favorites", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await findUserByIdentifier(req.params.userId);
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -466,7 +473,7 @@ router.get("/:userId/favorites", async (req, res) => {
 // Add song to favorites
 router.post("/:userId/favorites", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await findUserByIdentifier(req.params.userId);
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -498,7 +505,7 @@ router.post("/:userId/favorites", async (req, res) => {
 // Remove song from favorites
 router.delete("/:userId/favorites/:songId", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await findUserByIdentifier(req.params.userId);
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -517,7 +524,7 @@ router.delete("/:userId/favorites/:songId", async (req, res) => {
 // Create new playlist
 router.post("/:userId/playlists", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await findUserByIdentifier(req.params.userId);
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -548,7 +555,7 @@ router.post("/:userId/playlists", async (req, res) => {
 // Add song to playlist
 router.post("/:userId/playlists/:playlistId/songs", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await findUserByIdentifier(req.params.userId);
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -588,7 +595,7 @@ router.post("/:userId/playlists/:playlistId/songs", async (req, res) => {
 // Remove song from playlist
 router.delete("/:userId/playlists/:playlistId/songs/:songId", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await findUserByIdentifier(req.params.userId);
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -615,7 +622,7 @@ router.delete("/:userId/playlists/:playlistId/songs/:songId", async (req, res) =
 // Delete playlist
 router.delete("/:userId/playlists/:playlistId", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await findUserByIdentifier(req.params.userId);
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -634,7 +641,7 @@ router.delete("/:userId/playlists/:playlistId", async (req, res) => {
 // Update playlist
 router.patch("/:userId/playlists/:playlistId", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await findUserByIdentifier(req.params.userId);
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
