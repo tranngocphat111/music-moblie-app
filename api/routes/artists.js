@@ -17,7 +17,7 @@ router.get("/", async (req, res) => {
 router.get("/:id", async (req, res) => {
   try {
     // Dùng findOne với artist_id thay vì _id của Mongoose
-    const artist = await Artist.findOne({ artist_id: req.params.id }); 
+    const artist = await Artist.findOne({ artist_id: req.params.id });
     if (artist == null) {
       return res.status(404).json({ message: "Không tìm thấy nghệ sĩ" });
     }
@@ -35,7 +35,7 @@ router.post("/", async (req, res) => {
     name: req.body.name,
     bio: req.body.bio,
     image_url: req.body.image_url,
-    albums: req.body.albums
+    albums: req.body.albums,
   });
 
   try {
@@ -47,6 +47,48 @@ router.post("/", async (req, res) => {
   }
 });
 
-// (Bạn có thể tự viết tiếp cho PUT để update và DELETE)
+// PUT: Cập nhật một nghệ sĩ theo artist_id
+router.put("/:id", async (req, res) => {
+  try {
+    const artist = await Artist.findOne({ artist_id: req.params.id });
+    if (!artist) {
+      return res.status(404).json({ message: "Không tìm thấy nghệ sĩ" });
+    }
+
+    // Cập nhật các field nếu có trong request
+    if (req.body.name != null) {
+      artist.name = req.body.name;
+    }
+    if (req.body.bio != null) {
+      artist.bio = req.body.bio;
+    }
+    if (req.body.image_url != null) {
+      artist.image_url = req.body.image_url;
+    }
+    if (req.body.albums != null) {
+      artist.albums = req.body.albums;
+    }
+
+    const updatedArtist = await artist.save();
+    res.json(updatedArtist);
+  } catch (err) {
+    res.status(400).json({ message: err.message });
+  }
+});
+
+// DELETE: Xóa một nghệ sĩ theo artist_id
+router.delete("/:id", async (req, res) => {
+  try {
+    const artist = await Artist.findOne({ artist_id: req.params.id });
+    if (!artist) {
+      return res.status(404).json({ message: "Không tìm thấy nghệ sĩ" });
+    }
+
+    await Artist.deleteOne({ artist_id: req.params.id });
+    res.json({ message: "Đã xóa nghệ sĩ thành công" });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
 
 module.exports = router;
