@@ -51,19 +51,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<AuthError | null>(null);
 
-  // Check token khi app khởi động
   useEffect(() => {
     checkAuth();
   }, []);
 
-  // Auto-refresh token before expiry
   useEffect(() => {
     if (!token || !refreshToken) return;
 
-    // Refresh token 1 minute before expiry (access token expires in 15m)
     const refreshInterval = setInterval(() => {
       handleRefreshToken();
-    }, 14 * 60 * 1000); // 14 minutes
+    }, 14 * 60 * 1000);
 
     return () => clearInterval(refreshInterval);
   }, [token, refreshToken]);
@@ -101,26 +98,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (!response.ok) {
-        // Refresh token expired or invalid - logout
         await logout();
         return;
       }
 
       const data = await response.json();
 
-      // Update access token
       await AsyncStorage.setItem("userToken", data.token);
       setToken(data.token);
 
       console.log("✅ Token refreshed successfully");
     } catch (error) {
       console.error("Error refreshing token:", error);
-      // If refresh fails, logout user
       await logout();
     }
   };
 
-  // Modern API: signIn
   const signIn = async ({ email, password }: SignInData) => {
     try {
       setIsLoading(true);
@@ -167,7 +160,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error("Phản hồi từ server không hợp lệ");
       }
 
-      // Lưu token, refresh token và user data
       await AsyncStorage.setItem("userToken", data.token);
       await AsyncStorage.setItem("userData", JSON.stringify(data.user));
 
@@ -190,7 +182,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  // Modern API: signUp
   const signUp = async ({ username, email, password }: SignUpData) => {
     try {
       setIsLoading(true);
@@ -262,19 +253,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  // Legacy API: login (for backward compatibility)
   const login = async (email: string, password: string) => {
     return signIn({ email, password });
   };
 
-  // Legacy API: register (for backward compatibility)
   const register = async (name: string, email: string, password: string) => {
     return signUp({ username: name, email, password });
   };
 
   const logout = async () => {
     try {
-      // Call logout endpoint if we have tokens
       if (token && refreshToken) {
         try {
           await fetch(`${API_URL}/users/logout`, {
@@ -287,7 +275,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           });
         } catch (err) {
           console.error("Error calling logout endpoint:", err);
-          // Continue with local logout even if API call fails
         }
       }
 
