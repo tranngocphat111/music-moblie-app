@@ -90,7 +90,7 @@ const NewAlbums: React.FC = () => {
   const handleScroll = (event: any) => {
     const offsetX = event.nativeEvent.contentOffset.x;
     const totalWidth = albums.length * ITEM_WIDTH;
-    
+
     // Update current scroll position
     currentScrollPosition.current = offsetX;
 
