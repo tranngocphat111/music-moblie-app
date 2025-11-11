@@ -19,12 +19,12 @@ mongoose
   .catch((err) => console.error("Database connection error:", err));
 // ---------------------------------
 
-// === IMPORT CẢ 3 ROUTES ===
+// === IMPORT ROUTES ===
 const artistsRoutes = require("./routes/artists");
 const usersRoutes = require("./routes/users");
 const songsRoutes = require("./routes/songs");
 
-// === SỬ DỤNG CẢ 3 ROUTES ===
+// === SỬ DỤNG ROUTES ===
 app.use("/api/artists", artistsRoutes);
 app.use("/api/users", usersRoutes);
 app.use("/api/songs", songsRoutes);

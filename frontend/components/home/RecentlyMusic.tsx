@@ -1,7 +1,9 @@
 import { COLORS } from "@/constants/Colors";
 import { useAudio } from "@/contexts/AudioContext";
+import { useAuth } from "@/contexts/AuthContext";
 import { useFetchSongs } from "@/hooks/useFetchSongs";
 import { Feather } from "@expo/vector-icons";
+import { useState } from "react";
 import {
     ActivityIndicator,
     Image,
@@ -10,6 +12,7 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
+import { SongOptionsMenu } from "./SongOptionsMenu";
 import SectionHeader from "./SectionHeader";
 
 const styles = StyleSheet.create({
@@ -61,6 +64,15 @@ const styles = StyleSheet.create({
 const RecentlyMusic: React.FC = () => {
   const { songs, isLoading, error } = useFetchSongs();
   const audio = useAudio();
+  const { user } = useAuth();
+  const [selectedSong, setSelectedSong] = useState<any>(null);
+  const [showOptionsMenu, setShowOptionsMenu] = useState(false);
+
+  const handleOptionsPress = (song: any, e: any) => {
+    e.stopPropagation();
+    setSelectedSong(song);
+    setShowOptionsMenu(true);
+  };
 
   return (
     <View style={styles.sectionContainer}>
@@ -105,13 +117,24 @@ const RecentlyMusic: React.FC = () => {
                 {item.artist?.name ?? "Unknown Artist"}
               </Text>
             </View>
-            <Feather
-              name="more-horizontal"
-              size={24}
-              color={COLORS.primaryText}
-            />
+            <TouchableOpacity onPress={(e) => handleOptionsPress(item, e)}>
+              <Feather
+                name="more-horizontal"
+                size={24}
+                color={COLORS.primaryText}
+              />
+            </TouchableOpacity>
           </TouchableOpacity>
         ))}
+
+      {selectedSong && user && user.user_id && (
+        <SongOptionsMenu
+          song={selectedSong}
+          userId={typeof user.user_id === 'string' ? parseInt(user.user_id) : user.user_id}
+          visible={showOptionsMenu}
+          onClose={() => setShowOptionsMenu(false)}
+        />
+      )}
     </View>
   );
 };
