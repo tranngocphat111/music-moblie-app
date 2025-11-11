@@ -146,10 +146,19 @@ export default function SongScreen() {
           positionMillis={positionMillis}
           durationMillis={durationMillis}
           currentLyricIndex={currentLyricIndex}
+          repeatMode="off"
+          isShuffleOn={false}
+          queue={[]}
+          currentIndex={null}
           onClose={closeModal}
           onSeekStart={onSeekStart}
           onSeekComplete={onSeekComplete}
           onPlayPausePress={togglePlayPause}
+          onNext={() => {}}
+          onPrevious={() => {}}
+          onToggleRepeat={() => {}}
+          onToggleShuffle={() => {}}
+          onJumpToQueueItem={() => {}}
         />
       )}
     </View>
