@@ -376,4 +376,182 @@ const sendWelcomeEmail = async (email, userName) => {
   }
 };
 
-module.exports = { sendResetPasswordEmail, sendWelcomeEmail };
+const sendPasswordChangedEmail = async (email, userName) => {
+  try {
+    const data = await resend.emails.send({
+      from: "SPTunes <noreply@music-moblie-app.onrender.com>", // Verified domain
+      to: [email],
+      subject: "Password Changed Successfully - SPTunes 🔒",
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <style>
+              body {
+                margin: 0;
+                padding: 0;
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                background: linear-gradient(135deg, #1DB954 0%, #121212 100%);
+              }
+              .container {
+                max-width: 600px;
+                margin: 40px auto;
+                background: #191414;
+                border-radius: 16px;
+                overflow: hidden;
+                box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+              }
+              .header {
+                background: linear-gradient(135deg, #1DB954 0%, #1ed760 100%);
+                padding: 40px 30px;
+                text-align: center;
+              }
+              .logo {
+                font-size: 48px;
+                font-weight: 900;
+                color: #000;
+                letter-spacing: -2px;
+                margin: 0;
+              }
+              .content {
+                padding: 40px 30px;
+                color: #ffffff;
+              }
+              .greeting {
+                font-size: 24px;
+                font-weight: 600;
+                color: #1DB954;
+                margin: 0 0 20px 0;
+              }
+              .message {
+                font-size: 16px;
+                line-height: 1.6;
+                color: #b3b3b3;
+                margin: 0 0 30px 0;
+              }
+              .success-badge {
+                background: rgba(29, 185, 84, 0.1);
+                border: 2px solid #1DB954;
+                border-radius: 12px;
+                padding: 24px;
+                text-align: center;
+                margin: 30px 0;
+              }
+              .success-icon {
+                font-size: 48px;
+                margin-bottom: 16px;
+              }
+              .success-text {
+                color: #1DB954;
+                font-size: 18px;
+                font-weight: 600;
+                margin: 0;
+              }
+              .info-box {
+                background: #282828;
+                padding: 20px;
+                border-radius: 8px;
+                margin: 20px 0;
+              }
+              .info-box h3 {
+                color: #ffffff;
+                font-size: 16px;
+                margin: 0 0 12px 0;
+              }
+              .info-box ul {
+                margin: 0;
+                padding-left: 20px;
+                color: #b3b3b3;
+                font-size: 14px;
+              }
+              .info-box li {
+                margin: 8px 0;
+              }
+              .warning {
+                background: rgba(255, 193, 7, 0.1);
+                border-left: 4px solid #FFC107;
+                padding: 16px;
+                margin: 30px 0;
+                border-radius: 4px;
+              }
+              .warning-text {
+                font-size: 14px;
+                color: #b3b3b3;
+                margin: 0;
+              }
+              .footer {
+                background: #121212;
+                padding: 30px;
+                text-align: center;
+                color: #535353;
+                font-size: 12px;
+              }
+            </style>
+          </head>
+          <body>
+            <div class="container">
+              <div class="header">
+                <h1 class="logo">SPTunes</h1>
+              </div>
+
+              <div class="content">
+                <p class="greeting">Hi ${userName}! 👋</p>
+
+                <div class="success-badge">
+                  <div class="success-icon">✅</div>
+                  <p class="success-text">Your password has been changed successfully!</p>
+                </div>
+                
+                <p class="message">
+                  This email confirms that your SPTunes account password was recently changed.
+                </p>
+
+                <div class="info-box">
+                  <h3>🔒 Security Information:</h3>
+                  <ul>
+                    <li>Time: ${new Date().toLocaleString()}</li>
+                    <li>All your sessions have been logged out for security</li>
+                    <li>You'll need to sign in again with your new password</li>
+                  </ul>
+                </div>
+
+                <div class="warning">
+                  <p class="warning-text">
+                    ⚠️ <strong>Didn't make this change?</strong><br>
+                    If you didn't change your password, please contact our support team immediately 
+                    or reset your password again to secure your account.
+                  </p>
+                </div>
+
+                <p class="message">
+                  Thank you for keeping your account secure! 🎵
+                </p>
+              </div>
+
+              <div class="footer">
+                <p style="font-size: 18px; font-weight: 700; color: #1DB954; margin: 0 0 10px 0;">SPTunes</p>
+                <p>Your Music, Your Way</p>
+                <p style="margin-top: 20px;">
+                  © 2025 SPTunes. All rights reserved.<br>
+                  This is an automated email, please do not reply.
+                </p>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+
+    console.log("✅ Password changed email sent via Resend:", data);
+    return { success: true, messageId: data.id };
+  } catch (error) {
+    console.error("❌ Resend password changed email error:", error);
+    return { success: false, error: error.message };
+  }
+};
+
+module.exports = {
+  sendResetPasswordEmail,
+  sendWelcomeEmail,
+  sendPasswordChangedEmail,
+};

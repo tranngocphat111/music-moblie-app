@@ -8,6 +8,7 @@ const authenticateToken = require("../middleware/auth");
 const {
   sendResetPasswordEmail,
   sendWelcomeEmail,
+  sendPasswordChangedEmail,
 } = require("../services/resendService");
 const JWT_SECRET = process.env.JWT_SECRET;
 const REFRESH_TOKEN_SECRET =
