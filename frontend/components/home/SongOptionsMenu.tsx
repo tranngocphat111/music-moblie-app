@@ -6,12 +6,10 @@ import {
   TouchableOpacity,
   StyleSheet,
   Pressable,
-  Alert,
   Animated,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { AddToPlaylistModal } from "../playlist/AddToPlaylistModal";
-import { API_URL } from "@/constants/Api";
 import type { Song } from "@/types";
 
 interface SongOptionsMenuProps {
@@ -72,36 +70,6 @@ export const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
     setShowPlaylistModal(true);
   };
 
-  const handleAddToFavorites = async () => {
-    try {
-      const songData = {
-        song_id: song.song_id,
-        title: song.title,
-        image_url: song.image_url,
-        artist: song.artist.name,
-        duration: song.duration,
-        audio_url: song.audio_url,
-      };
-
-      const response = await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/favorites`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(songData),
-      });
-
-      if (response.ok) {
-        Alert.alert("Success", "Added to favorites!");
-        onClose();
-      } else {
-        const error = await response.json();
-        Alert.alert("Error", error.message || "Failed to add to favorites");
-      }
-    } catch (error) {
-      console.error("Error adding to favorites:", error);
-      Alert.alert("Error", "Failed to add to favorites");
-    }
-  };
-
   return (
     <>
       <Modal
@@ -158,7 +126,7 @@ export const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
 
               <TouchableOpacity
                 style={styles.menuOption}
-                onPress={handleAddToFavorites}
+                onPress={handleAddToPlaylist}
               >
                 <Ionicons name="heart-outline" size={24} color="#fff" />
                 <Text style={styles.menuOptionText}>Add to Favorites</Text>

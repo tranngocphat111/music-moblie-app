@@ -663,4 +663,59 @@ router.patch("/:userId/playlists/:playlistId", async (req, res) => {
   }
 });
 
+// Batch update playlists - add/remove song from multiple playlists
+router.post("/:userId/playlists/batch-update", async (req, res) => {
+  try {
+    const user = await findUserByIdentifier(req.params.userId);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    const { playlistIdsToAdd, playlistIdsToRemove, song } = req.body;
+
+    if (!song || !song.song_id) {
+      return res.status(400).json({ message: "Song data is required" });
+    }
+
+    // Add song to specified playlists
+    if (playlistIdsToAdd && Array.isArray(playlistIdsToAdd)) {
+      playlistIdsToAdd.forEach((playlistId) => {
+        const playlist = user.playlists.find((p) => p.playlist_id === playlistId);
+        if (playlist) {
+          // Check if song already exists
+          const exists = playlist.songs.some((s) => s.song_id === song.song_id);
+          if (!exists) {
+            playlist.songs.push({
+              song_id: song.song_id,
+              title: song.title,
+              image_url: song.image_url,
+              artist: song.artist,
+              duration: song.duration,
+              audio_url: song.audio_url,
+            });
+          }
+        }
+      });
+    }
+
+    // Remove song from specified playlists
+    if (playlistIdsToRemove && Array.isArray(playlistIdsToRemove)) {
+      playlistIdsToRemove.forEach((playlistId) => {
+        const playlist = user.playlists.find((p) => p.playlist_id === playlistId);
+        if (playlist) {
+          playlist.songs = playlist.songs.filter((s) => s.song_id !== song.song_id);
+        }
+      });
+    }
+
+    await user.save();
+    res.json({ 
+      message: "Playlists updated successfully",
+      playlists: user.playlists 
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 module.exports = router;
