@@ -79,7 +79,7 @@ const TabBar: React.FC = () => {
   // Determine active tab based on current route
   const isHomeActive = pathname.includes('/home');
   const isSearchActive = pathname.includes('/search');
-  const isSongsActive = pathname.includes('/songs');
+  const isPlaylistsActive = pathname.includes('/playlists');
   const isAccountActive = pathname.includes('/account');
 
   return (
@@ -104,9 +104,9 @@ const TabBar: React.FC = () => {
       />
       <TabItem
         icon="musical-notes"
-        label="Songs"
-        route="/songs/SongScreen"
-        isActive={isSongsActive}
+        label="Playlists"
+        route="/playlists"
+        isActive={isPlaylistsActive}
       />
       <TabItem
         icon="person"
