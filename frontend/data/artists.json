@@ -8,7 +8,8 @@
       {
         "album_id": 1,
         "title": "Chúng Ta Của Hiện Tại",
-        "release_date": "2020-12-20"
+        "release_date": "2020-12-20",
+        "description": "Ca khúc R&B/Pop lãng mạn, kể về câu chuyện tình yêu đẹp nhưng chất chứa nhiều suy tư của tuổi trẻ."
       }
     ]
   },
@@ -21,7 +22,8 @@
       {
         "album_id": 2,
         "title": "Lối Nhỏ",
-        "release_date": "2019-09-15"
+        "release_date": "2019-09-15",
+        "description": "Bài hát Rap mang tính chiêm nghiệm, với ca từ sâu sắc về những lựa chọn và con đường riêng của mỗi người trong cuộc sống."
       }
     ]
   },
@@ -34,7 +36,8 @@
       {
         "album_id": 3,
         "title": "Tâm 9",
-        "release_date": "2021-03-05"
+        "release_date": "2021-03-05",
+        "description": "Album phòng thu thứ 9, đánh dấu sự trở lại thành công của Mỹ Tâm với loạt ca khúc Pop/Ballad tình cảm, chất lượng."
       }
     ]
   },
@@ -47,7 +50,8 @@
       {
         "album_id": 4,
         "title": "Gạt Đi Nước Mắt (Single)",
-        "release_date": "2018-05-10"
+        "release_date": "2018-05-10",
+        "description": "Single nhạc dance-pop sôi động, thể hiện sự mạnh mẽ sau chia tay, là một trong những hit lớn của Noo Phước Thịnh."
       }
     ]
   },
@@ -60,7 +64,8 @@
       {
         "album_id": 5,
         "title": "Bùa Yêu (Single)",
-        "release_date": "2019-07-20"
+        "release_date": "2019-07-20",
+        "description": "Bài hát Pop bắt tai, pha trộn yếu tố dân gian hiện đại, mang giai điệu vui tươi, nói về sức mạnh của tình yêu."
       }
     ]
   },
@@ -73,7 +78,8 @@
       {
         "album_id": 6,
         "title": "Không Thể Cùng Nhau Suốt Kiếp (Single)",
-        "release_date": "2020-03-15"
+        "release_date": "2020-03-15",
+        "description": "Bản ballad buồn, da diết lấy cảm hứng từ câu chuyện tình lịch sử giữa Hoàng hậu Nam Phương và Vua Bảo Đại."
       }
     ]
   },
@@ -86,7 +92,8 @@
       {
         "album_id": 7,
         "title": "Chạm Đáy Nỗi Đau (Single)",
-        "release_date": "2018-11-01"
+        "release_date": "2018-11-01",
+        "description": "Ca khúc Pop/Ballad về sự tan vỡ, với giai điệu giàu cảm xúc và giọng hát truyền cảm của ERIK."
       }
     ]
   },
@@ -99,7 +106,8 @@
       {
         "album_id": 8,
         "title": "Sóng Gió (Single)",
-        "release_date": "2019-08-12"
+        "release_date": "2019-08-12",
+        "description": "Single mang âm hưởng dân ca, kết hợp hiện đại, kể về câu chuyện tình yêu vượt qua mọi phong ba bão táp."
       }
     ]
   },
@@ -112,7 +120,8 @@
       {
         "album_id": 9,
         "title": "Trên Tình Bạn Dưới Tình Yêu (Single)",
-        "release_date": "2021-05-05"
+        "release_date": "2021-05-05",
+        "description": "Bài hát Pop về mối quan hệ 'mập mờ', với giai điệu sôi nổi và MV có đầu tư."
       }
     ]
   },
@@ -125,7 +134,8 @@
       {
         "album_id": 10,
         "title": "Vợ Người Ta (Single)",
-        "release_date": "2017-10-27"
+        "release_date": "2017-10-27",
+        "description": "Single Pop mang tính trào phúng, trở thành hiện tượng mạng xã hội với ca từ mộc mạc và câu chuyện gần gũi."
       }
     ]
   }
