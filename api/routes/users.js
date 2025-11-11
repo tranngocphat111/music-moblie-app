@@ -5,15 +5,18 @@ const User = require("../models/User");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const authenticateToken = require("../middleware/auth");
-const { sendResetPasswordEmail } = require("../services/resendService");
+const {
+  sendResetPasswordEmail,
+  sendWelcomeEmail,
+} = require("../services/resendService");
 const JWT_SECRET = process.env.JWT_SECRET;
 const REFRESH_TOKEN_SECRET =
   process.env.REFRESH_TOKEN_SECRET || JWT_SECRET + "_refresh";
 
 // Helper function to find user by user_id or email
 const findUserByIdentifier = async (identifier) => {
-  return await User.findOne({ 
-    $or: [{ user_id: identifier }, { email: identifier }] 
+  return await User.findOne({
+    $or: [{ user_id: identifier }, { email: identifier }],
   });
 };
 
@@ -22,13 +25,13 @@ const generateTokens = (user) => {
   const accessToken = jwt.sign(
     { _id: user._id, username: user.username, email: user.email },
     JWT_SECRET,
-    { expiresIn: "15m" } 
+    { expiresIn: "15m" }
   );
 
   const refreshToken = jwt.sign(
     { _id: user._id, email: user.email },
     REFRESH_TOKEN_SECRET,
-    { expiresIn: "7d" } 
+    { expiresIn: "7d" }
   );
 
   return { accessToken, refreshToken };
@@ -680,7 +683,9 @@ router.post("/:userId/playlists/batch-update", async (req, res) => {
     // Add song to specified playlists
     if (playlistIdsToAdd && Array.isArray(playlistIdsToAdd)) {
       playlistIdsToAdd.forEach((playlistId) => {
-        const playlist = user.playlists.find((p) => p.playlist_id === playlistId);
+        const playlist = user.playlists.find(
+          (p) => p.playlist_id === playlistId
+        );
         if (playlist) {
           // Check if song already exists
           const exists = playlist.songs.some((s) => s.song_id === song.song_id);
@@ -701,17 +706,21 @@ router.post("/:userId/playlists/batch-update", async (req, res) => {
     // Remove song from specified playlists
     if (playlistIdsToRemove && Array.isArray(playlistIdsToRemove)) {
       playlistIdsToRemove.forEach((playlistId) => {
-        const playlist = user.playlists.find((p) => p.playlist_id === playlistId);
+        const playlist = user.playlists.find(
+          (p) => p.playlist_id === playlistId
+        );
         if (playlist) {
-          playlist.songs = playlist.songs.filter((s) => s.song_id !== song.song_id);
+          playlist.songs = playlist.songs.filter(
+            (s) => s.song_id !== song.song_id
+          );
         }
       });
     }
 
     await user.save();
-    res.json({ 
+    res.json({
       message: "Playlists updated successfully",
-      playlists: user.playlists 
+      playlists: user.playlists,
     });
   } catch (err) {
     res.status(500).json({ message: err.message });
