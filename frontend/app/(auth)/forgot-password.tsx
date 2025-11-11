@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { View, StyleSheet, Alert } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { forgotPassword, resetPassword } from "@/services/authService";
@@ -12,10 +12,21 @@ import ResetStep from "../../components/auth/ResetStep";
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
+  const { token } = useLocalSearchParams<{ token?: string }>();
+
   // 'email' | 'reset'
   const [step, setStep] = useState<"email" | "reset">("email");
   const [resetToken, setResetToken] = useState<string>("");
   const [isLoading, setIsLoading] = useState(false);
+
+  // Check if there's a token in URL (from email link)
+  useEffect(() => {
+    if (token && typeof token === "string") {
+      console.log("✅ Token từ email link:", token);
+      setResetToken(token);
+      setStep("reset");
+    }
+  }, [token]);
 
   // Gửi link reset
   const handleSendLink = async (email: string) => {
