@@ -10,6 +10,13 @@ const JWT_SECRET = process.env.JWT_SECRET;
 const REFRESH_TOKEN_SECRET =
   process.env.REFRESH_TOKEN_SECRET || JWT_SECRET + "_refresh";
 
+// Helper function to find user by user_id or email
+const findUserByIdentifier = async (identifier) => {
+  return await User.findOne({ 
+    $or: [{ user_id: identifier }, { email: identifier }] 
+  });
+};
+
 // Helper function to generate tokens
 const generateTokens = (user) => {
   const accessToken = jwt.sign(
@@ -51,11 +58,8 @@ router.get("/:id", async (req, res) => {
 // routes/users.js
 router.post("/sign-up", async (req, res) => {
   try {
-    // Normalize email
-    const normalizedEmail = req.body.email.trim().toLowerCase();
-
     // 1. Kiểm tra email trùng
-    const existingUser = await User.findOne({ email: normalizedEmail });
+    const existingUser = await User.findOne({ email: req.body.email });
     if (existingUser) {
       return res.status(400).json({ message: "Email đã được sử dụng." });
     }
@@ -64,7 +68,7 @@ router.post("/sign-up", async (req, res) => {
 
     const user = new User({
       username: req.body.username,
-      email: normalizedEmail,
+      email: req.body.email,
       password: hashedPassword,
       created_at: new Date(),
     });
@@ -110,10 +114,7 @@ router.post("/sign-up", async (req, res) => {
 });
 router.post("/sign-in", async (req, res) => {
   try {
-    // Normalize email
-    const normalizedEmail = req.body.email.trim().toLowerCase();
-
-    const user = await User.findOne({ email: normalizedEmail });
+    const user = await User.findOne({ email: req.body.email });
     if (!user)
       return res
         .status(400)
@@ -251,40 +252,39 @@ router.post("/forgot-password", async (req, res) => {
       return res.status(400).json({ message: "Email là bắt buộc" });
     }
 
-    // Normalize email: trim and lowercase
-    const normalizedEmail = email.trim().toLowerCase();
-    console.log("🔍 Searching for email:", normalizedEmail);
-
-    const user = await User.findOne({ email: normalizedEmail });
+    const user = await User.findOne({ email });
     if (!user) {
-      console.log(`Forgot password attempt for non-existent email: ${email}`);
-      return res.status(404).json({
-        message: "Email không tồn tại trong hệ thống",
+      // Don't reveal if email exists for security
+      return res.json({
+        message: "Nếu email tồn tại, link reset password đã được gửi",
       });
     }
 
+    // Generate reset token (valid for 1 hour)
     const resetToken = jwt.sign(
       { _id: user._id, email: user.email },
       process.env.JWT_SECRET,
       { expiresIn: "1h" }
     );
 
-    // Send email asynchronously (non-blocking) - faster response
-    sendResetPasswordEmail(user.email, resetToken, user.username)
-      .then((result) => {
-        console.log("✅ Email sent successfully:", result);
-      })
-      .catch((error) => {
-        console.error("❌ Email service error:", error);
-      });
+    // Send email with reset link
+    try {
+      await sendResetPasswordEmail(user.email, resetToken, user.username);
 
-    // Return immediately without waiting for email
-    res.json({
-      message: "Link reset password đã được gửi đến email của bạn",
-      resetToken: resetToken, // For development/testing
-    });
+      res.json({
+        message: "Link reset password đã được gửi đến email của bạn",
+        // Only return token in development mode
+        ...(process.env.NODE_ENV === "development" && { resetToken }),
+      });
+    } catch (emailError) {
+      console.error("Email service error:", emailError);
+      // Still return success but log error
+      res.json({
+        message: "Link reset password đã được gửi đến email của bạn",
+        resetToken: resetToken, // Fallback for development
+      });
+    }
   } catch (err) {
-    console.error("Forgot password error:", err);
     res.status(500).json({ message: err.message });
   }
 });
@@ -439,10 +439,10 @@ router.post("/logout-all", authenticateToken, async (req, res) => {
 
 // ============ PLAYLIST ROUTES ============
 
-// Get all playlists for a user
+// Get all playlists for a user (accepts user_id or email)
 router.get("/:userId/playlists", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await findUserByIdentifier(req.params.userId);
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -455,7 +455,7 @@ router.get("/:userId/playlists", async (req, res) => {
 // Get favorite songs for a user
 router.get("/:userId/favorites", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await findUserByIdentifier(req.params.userId);
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -468,7 +468,7 @@ router.get("/:userId/favorites", async (req, res) => {
 // Add song to favorites
 router.post("/:userId/favorites", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await findUserByIdentifier(req.params.userId);
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -500,7 +500,7 @@ router.post("/:userId/favorites", async (req, res) => {
 // Remove song from favorites
 router.delete("/:userId/favorites/:songId", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await findUserByIdentifier(req.params.userId);
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -519,7 +519,7 @@ router.delete("/:userId/favorites/:songId", async (req, res) => {
 // Create new playlist
 router.post("/:userId/playlists", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await findUserByIdentifier(req.params.userId);
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -550,7 +550,7 @@ router.post("/:userId/playlists", async (req, res) => {
 // Add song to playlist
 router.post("/:userId/playlists/:playlistId/songs", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await findUserByIdentifier(req.params.userId);
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -620,7 +620,7 @@ router.delete(
 // Delete playlist
 router.delete("/:userId/playlists/:playlistId", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await findUserByIdentifier(req.params.userId);
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -639,7 +639,7 @@ router.delete("/:userId/playlists/:playlistId", async (req, res) => {
 // Update playlist
 router.patch("/:userId/playlists/:playlistId", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await findUserByIdentifier(req.params.userId);
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }

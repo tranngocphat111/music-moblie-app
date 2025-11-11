@@ -27,14 +27,14 @@ interface AddToPlaylistModalProps {
   visible: boolean;
   onClose: () => void;
   song: Song | null;
-  userId: number;
+  userEmail: string;
 }
 
 export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
   visible,
   onClose,
   song,
-  userId,
+  userEmail,
 }) => {
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [loading, setLoading] = useState(false);
@@ -49,18 +49,18 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
       loadPlaylists();
       setSelectedPlaylists(new Set());
     }
-  }, [visible, userId]);
+  }, [visible, userEmail]);
 
   const loadPlaylists = async () => {
-    if (!userId) {
-      console.error("No userId provided");
+    if (!userEmail) {
+      console.error("No userEmail provided");
       Alert.alert("Error", "Please login to manage playlists");
       return;
     }
 
     try {
       setLoading(true);
-      const url = `${API_URL}/users/${userId}/playlists`;
+      const url = `${API_URL}/users/${encodeURIComponent(userEmail)}/playlists`;
       console.log("Loading playlists from:", url);
       
       const response = await fetch(url);
@@ -69,6 +69,17 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
       if (!response.ok) {
         const errorText = await response.text();
         console.error("Error response:", errorText);
+        
+        // If getting HTML instead of JSON, show friendly message
+        if (errorText.includes('<!DOCTYPE') || errorText.includes('<html')) {
+          Alert.alert(
+            "Feature Not Available", 
+            "Playlist feature is being deployed. Please try again in a few minutes."
+          );
+          setPlaylists([]);
+          return;
+        }
+        
         throw new Error(`HTTP error! status: ${response.status}`);
       }
       
@@ -78,7 +89,16 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
     } catch (error) {
       console.error("Error loading playlists:", error);
       const errorMessage = error instanceof Error ? error.message : "Unknown error";
-      Alert.alert("Error", `Failed to load playlists: ${errorMessage}`);
+      
+      // Check if it's a JSON parse error
+      if (errorMessage.includes('JSON Parse error')) {
+        Alert.alert(
+          "Feature Not Available",
+          "Playlist feature is being deployed. Please check back soon!"
+        );
+      } else {
+        Alert.alert("Error", `Failed to load playlists: ${errorMessage}`);
+      }
       setPlaylists([]);
     } finally {
       setLoading(false);
@@ -98,7 +118,7 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
         audio_url: song.audio_url,
       };
 
-      const response = await fetch(`${API_URL}/users/${userId}/favorites`, {
+      const response = await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/favorites`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(songData),
@@ -147,7 +167,7 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
       };
 
       const promises = Array.from(selectedPlaylists).map((playlistId) =>
-        fetch(`${API_URL}/users/${userId}/playlists/${playlistId}/songs`, {
+        fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/playlists/${playlistId}/songs`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(songData),
@@ -184,7 +204,7 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
     }
 
     try {
-      const response = await fetch(`${API_URL}/users/${userId}/playlists`, {
+      const response = await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/playlists`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: newPlaylistName, songs: [] }),

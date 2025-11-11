@@ -6,6 +6,7 @@ import { Feather } from "@expo/vector-icons";
 import { useState } from "react";
 import {
     ActivityIndicator,
+    Alert,
     Image,
     StyleSheet,
     Text,
@@ -70,6 +71,15 @@ const RecentlyMusic: React.FC = () => {
 
   const handleOptionsPress = (song: any, e: any) => {
     e.stopPropagation();
+    console.log("Options pressed for song:", song.title);
+    console.log("User:", user);
+    console.log("User email:", user?.email);
+    
+    if (!user || !user.email) {
+      Alert.alert("Login Required", "Please login to use playlist features");
+      return;
+    }
+    
     setSelectedSong(song);
     setShowOptionsMenu(true);
   };
@@ -127,10 +137,10 @@ const RecentlyMusic: React.FC = () => {
           </TouchableOpacity>
         ))}
 
-      {selectedSong && user && user.user_id && (
+      {selectedSong && (
         <SongOptionsMenu
           song={selectedSong}
-          userId={typeof user.user_id === 'string' ? parseInt(user.user_id) : user.user_id}
+          userEmail={user?.email || ""}
           visible={showOptionsMenu}
           onClose={() => setShowOptionsMenu(false)}
         />
