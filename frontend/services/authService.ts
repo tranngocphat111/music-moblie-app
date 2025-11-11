@@ -281,9 +281,10 @@ export const forgotPassword = async (
       body: JSON.stringify({ email }),
     });
 
+    // Use longer timeout (30s) for email service
     const response = (await Promise.race([
       fetchPromise,
-      createTimeoutPromise(TIMEOUT_DURATION),
+      createTimeoutPromise(30000),
     ])) as Response;
 
     if (!response.ok) {

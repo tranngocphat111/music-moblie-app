@@ -3,6 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useAuth } from "@/contexts/AuthContext";
 
 const styles = StyleSheet.create({
   headerContainer: {
@@ -20,16 +21,32 @@ const styles = StyleSheet.create({
   iconButton: {
     padding: 8,
   },
+  rightButtons: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
 });
 
 const AppHeader: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState("");
+  const { user } = useAuth();
 
   const handleSearchPress = () => {
     router.push({
       pathname: "/(modals)/search",
-      params: { initialQuery: searchQuery }
+      params: { initialQuery: searchQuery },
     });
+  };
+
+  const handleAccountPress = () => {
+    if (user) {
+      // Đã đăng nhập -> vào account screen
+      router.push("/(account)");
+    } else {
+      // Chưa đăng nhập -> vào sign-in screen
+      router.push("/(auth)/sign-in");
+    }
   };
 
   const getGreeting = () => {
@@ -42,13 +59,32 @@ const AppHeader: React.FC = () => {
   return (
     <View style={styles.headerContainer}>
       <Text style={styles.headerTitle}>SPTunes</Text>
-      <TouchableOpacity 
-        style={styles.iconButton}
-        onPress={handleSearchPress}
-        activeOpacity={0.7}
-      >
-        <Ionicons name="search-outline" size={28} color={COLORS.primaryText} />
-      </TouchableOpacity>
+
+      <View style={styles.rightButtons}>
+        <TouchableOpacity
+          style={styles.iconButton}
+          onPress={handleSearchPress}
+          activeOpacity={0.7}
+        >
+          <Ionicons
+            name="search-outline"
+            size={28}
+            color={COLORS.primaryText}
+          />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.iconButton}
+          onPress={handleAccountPress}
+          activeOpacity={0.7}
+        >
+          <Ionicons
+            name={user ? "person-circle-outline" : "person-outline"}
+            size={28}
+            color={COLORS.primaryText}
+          />
+        </TouchableOpacity>
+      </View>
     </View>
   );
 };
