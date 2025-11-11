@@ -40,13 +40,8 @@ const AppHeader: React.FC = () => {
   };
 
   const handleAccountPress = () => {
-    if (user) {
-      // Đã đăng nhập -> vào account screen
-      router.push("/(account)");
-    } else {
-      // Chưa đăng nhập -> vào sign-in screen
-      router.push("/(auth)/sign-in");
-    }
+    // Vào account screen (user đã đăng nhập)
+    router.push("/(account)");
   };
 
   const getGreeting = () => {
@@ -79,7 +74,7 @@ const AppHeader: React.FC = () => {
           activeOpacity={0.7}
         >
           <Ionicons
-            name={user ? "person-circle-outline" : "person-outline"}
+            name="person-circle-outline"
             size={28}
             color={COLORS.primaryText}
           />

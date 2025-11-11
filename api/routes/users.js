@@ -274,30 +274,20 @@ router.post("/forgot-password", async (req, res) => {
       { expiresIn: "1h" }
     );
 
-    try {
-      const emailResult = await sendResetPasswordEmail(
-        user.email,
-        resetToken,
-        user.username
-      );
-
-      console.log("✅ Email sent successfully:", emailResult);
-
-      res.json({
-        message: "Link reset password đã được gửi đến email của bạn",
-        resetToken: resetToken, // For development/testing
+    // Send email asynchronously (non-blocking) - faster response
+    sendResetPasswordEmail(user.email, resetToken, user.username)
+      .then((result) => {
+        console.log("✅ Email sent successfully:", result);
+      })
+      .catch((error) => {
+        console.error("❌ Email service error:", error);
       });
-    } catch (emailError) {
-      console.error("❌ Email service error:", emailError);
 
-      // Still return resetToken for development, but with warning
-      res.json({
-        message:
-          "Không thể gửi email, nhưng bạn có thể dùng token này để reset (dev only)",
-        resetToken: resetToken,
-        warning: "Email service not configured",
-      });
-    }
+    // Return immediately without waiting for email
+    res.json({
+      message: "Link reset password đã được gửi đến email của bạn",
+      resetToken: resetToken, // For development/testing
+    });
   } catch (err) {
     console.error("Forgot password error:", err);
     res.status(500).json({ message: err.message });
