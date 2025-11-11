@@ -3,24 +3,26 @@ import {
   View,
   Text,
   StyleSheet,
-  ImageBackground,
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 
 // Import các component con
 import SignUpForm from "../../components/auth/SignUpForm";
 import AuthFooter from "../../components/auth/AuthFooter";
 
-const BG_IMAGE = require("../../assets/images/auth/sign-up_bg.jpg");
-
 export default function SignUpScreen() {
   const router = useRouter();
 
   return (
-    <ImageBackground source={BG_IMAGE} style={styles.container}>
+    <LinearGradient
+      colors={["#1DB954", "#0d5c2f", "#0a3d1f", "#121212"]}
+      locations={[0, 0.3, 0.6, 1]}
+      style={styles.gradient}
+    >
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={styles.flex}
@@ -39,15 +41,14 @@ export default function SignUpScreen() {
           />
         </SafeAreaView>
       </KeyboardAvoidingView>
-    </ImageBackground>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  container: {
+  gradient: {
     flex: 1,
-    backgroundColor: "#000",
   },
   content: {
     flex: 1,
@@ -60,5 +61,4 @@ const styles = StyleSheet.create({
     color: "#fff",
     marginBottom: 50,
   },
-  // Các style khác đã được chuyển vào SignUpForm và AuthFooter
 });

@@ -1,16 +1,11 @@
-// routes/users.js
 const express = require("express");
 const router = express.Router();
 require("dotenv").config();
-const User = require("../models/User"); // <-- 1. Import model
+const User = require("../models/User");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const authenticateToken = require("../middleware/auth");
-const {
-  sendResetPasswordEmail,
-  sendWelcomeEmail,
-  sendPasswordChangedEmail,
-} = require("../services/emailService");
+const { sendResetPasswordEmail } = require("../services/resendService");
 const JWT_SECRET = process.env.JWT_SECRET;
 const REFRESH_TOKEN_SECRET =
   process.env.REFRESH_TOKEN_SECRET || JWT_SECRET + "_refresh";
@@ -27,13 +22,13 @@ const generateTokens = (user) => {
   const accessToken = jwt.sign(
     { _id: user._id, username: user.username, email: user.email },
     JWT_SECRET,
-    { expiresIn: "15m" } // Short-lived access token
+    { expiresIn: "15m" } 
   );
 
   const refreshToken = jwt.sign(
     { _id: user._id, email: user.email },
     REFRESH_TOKEN_SECRET,
-    { expiresIn: "7d" } // Long-lived refresh token
+    { expiresIn: "7d" } 
   );
 
   return { accessToken, refreshToken };
@@ -593,31 +588,34 @@ router.post("/:userId/playlists/:playlistId/songs", async (req, res) => {
 });
 
 // Remove song from playlist
-router.delete("/:userId/playlists/:playlistId/songs/:songId", async (req, res) => {
-  try {
-    const user = await findUserByIdentifier(req.params.userId);
-    if (!user) {
-      return res.status(404).json({ message: "User not found" });
+router.delete(
+  "/:userId/playlists/:playlistId/songs/:songId",
+  async (req, res) => {
+    try {
+      const user = await User.findOne({ user_id: req.params.userId });
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+
+      const playlist = user.playlists.find(
+        (p) => p.playlist_id === parseInt(req.params.playlistId)
+      );
+
+      if (!playlist) {
+        return res.status(404).json({ message: "Playlist not found" });
+      }
+
+      playlist.songs = playlist.songs.filter(
+        (s) => s.song_id !== parseInt(req.params.songId)
+      );
+
+      await user.save();
+      res.json(playlist);
+    } catch (err) {
+      res.status(500).json({ message: err.message });
     }
-
-    const playlist = user.playlists.find(
-      (p) => p.playlist_id === parseInt(req.params.playlistId)
-    );
-
-    if (!playlist) {
-      return res.status(404).json({ message: "Playlist not found" });
-    }
-
-    playlist.songs = playlist.songs.filter(
-      (s) => s.song_id !== parseInt(req.params.songId)
-    );
-
-    await user.save();
-    res.json(playlist);
-  } catch (err) {
-    res.status(500).json({ message: err.message });
   }
-});
+);
 
 // Delete playlist
 router.delete("/:userId/playlists/:playlistId", async (req, res) => {
