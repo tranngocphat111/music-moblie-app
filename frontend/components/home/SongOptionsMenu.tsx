@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { AddToPlaylistModal } from "../playlist/AddToPlaylistModal";
+import { API_URL } from "@/constants/Api";
 import type { Song } from "@/types";
 
 interface SongOptionsMenuProps {
@@ -30,8 +31,30 @@ export const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
   onPlayNext,
 }) => {
   const [showPlaylistModal, setShowPlaylistModal] = useState(false);
+  const [isFavorite, setIsFavorite] = useState(false);
   const slideAnim = useRef(new Animated.Value(300)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
+
+  // Load favorite status when the small modal opens
+  useEffect(() => {
+    let mounted = true;
+    const loadFavorite = async () => {
+      if (!visible || !userEmail || !song) return;
+      try {
+        const res = await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/favorites`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!mounted) return;
+        const exists = Array.isArray(data) && data.some((s: any) => s.song_id === song.song_id);
+        setIsFavorite(Boolean(exists));
+      } catch (err) {
+        console.error("Failed to load favorite status", err);
+      }
+    };
+
+    loadFavorite();
+    return () => { mounted = false; };
+  }, [visible, userEmail, song]);
 
   useEffect(() => {
     if (visible) {
@@ -68,6 +91,66 @@ export const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
   const handleAddToPlaylist = () => {
     onClose();
     setShowPlaylistModal(true);
+  };
+
+  const handleToggleFavorite = async () => {
+    if (!userEmail || !song) return;
+    try {
+      // Check current status via API (optimistic would be possible but keep sync)
+      const favRes = await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/favorites`);
+      if (!favRes.ok) {
+        // If we can't fetch, try to toggle by attempting POST then DELETE fallback
+        // Build song payload
+        const songData = {
+          song_id: song.song_id,
+          title: song.title,
+          image_url: song.image_url,
+          artist: song.artist?.name ?? (song.artist ?? "Unknown"),
+          duration: song.duration,
+          audio_url: song.audio_url,
+        };
+        const post = await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/favorites`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(songData),
+        });
+        if (post.ok) {
+          setIsFavorite(true);
+          return;
+        }
+        // try delete
+        await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/favorites/${song.song_id}`, { method: "DELETE" });
+        setIsFavorite(false);
+        return;
+      }
+
+      const favData = await favRes.json();
+      const exists = Array.isArray(favData) && favData.some((s: any) => s.song_id === song.song_id);
+
+      if (exists) {
+        // remove
+        const del = await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/favorites/${song.song_id}`, { method: "DELETE" });
+        if (del.ok) setIsFavorite(false);
+      } else {
+        // add
+        const songData = {
+          song_id: song.song_id,
+          title: song.title,
+          image_url: song.image_url,
+          artist: song.artist?.name ?? (song.artist ?? "Unknown"),
+          duration: song.duration,
+          audio_url: song.audio_url,
+        };
+        const post = await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/favorites`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(songData),
+        });
+        if (post.ok) setIsFavorite(true);
+      }
+    } catch (err) {
+      console.error("Failed to toggle favorite", err);
+    }
   };
 
   return (
@@ -126,18 +209,18 @@ export const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
 
               <TouchableOpacity
                 style={styles.menuOption}
-                onPress={handleAddToPlaylist}
+                onPress={handleToggleFavorite}
               >
-                <Ionicons name="heart-outline" size={24} color="#fff" />
-                <Text style={styles.menuOptionText}>Add to Favorites</Text>
+                <Ionicons name={isFavorite ? "heart" : "heart-outline"} size={24} color={isFavorite ? "#1DB954" : "#fff"} />
+                <Text style={styles.menuOptionText}>{isFavorite ? "Remove from Favorites" : "Add to Favorites"}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 style={styles.menuOption}
                 onPress={handleAddToPlaylist}
               >
-                <Ionicons name="add-circle-outline" size={24} color="#fff" />
-                <Text style={styles.menuOptionText}>Add to Playlist</Text>
+                <Ionicons name="folder-outline" size={24} color="#fff" />
+                <Text style={styles.menuOptionText}>Save to Library</Text>
               </TouchableOpacity>
 
               <TouchableOpacity style={styles.menuOption} onPress={onClose}>

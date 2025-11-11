@@ -63,7 +63,7 @@ const sendResetPasswordEmail = async (email, resetToken, userName = "User") => {
   // Frontend reset password URL
   const resetUrl = `${
     process.env.FRONTEND_URL || "http://localhost:8081"
-  }/reset-password?token=${resetToken}`;
+  }/forgot-password?token=${resetToken}`;
 
   const mailOptions = {
     from: `"${process.env.APP_NAME || "Music App"}" <${
