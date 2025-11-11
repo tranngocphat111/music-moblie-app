@@ -25,7 +25,7 @@ if (process.env.SENDGRID_API_KEY) {
 const sendResetPasswordEmail = async (email, resetToken, userName = "User") => {
   const resetUrl = `${
     process.env.FRONTEND_URL || "http://localhost:8081"
-  }/reset-password?token=${resetToken}`;
+  }/forgot-password?token=${resetToken}`;
 
   const msg = {
     to: email,
