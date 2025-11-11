@@ -6,7 +6,31 @@ const User = require("../models/User"); // <-- 1. Import model
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const authenticateToken = require("../middleware/auth");
+const {
+  sendResetPasswordEmail,
+  sendWelcomeEmail,
+  sendPasswordChangedEmail,
+} = require("../services/emailService");
 const JWT_SECRET = process.env.JWT_SECRET;
+const REFRESH_TOKEN_SECRET =
+  process.env.REFRESH_TOKEN_SECRET || JWT_SECRET + "_refresh";
+
+// Helper function to generate tokens
+const generateTokens = (user) => {
+  const accessToken = jwt.sign(
+    { _id: user._id, username: user.username, email: user.email },
+    JWT_SECRET,
+    { expiresIn: "15m" } // Short-lived access token
+  );
+
+  const refreshToken = jwt.sign(
+    { _id: user._id, email: user.email },
+    REFRESH_TOKEN_SECRET,
+    { expiresIn: "7d" } // Long-lived refresh token
+  );
+
+  return { accessToken, refreshToken };
+};
 
 router.get("/", async (req, res) => {
   try {
@@ -44,22 +68,34 @@ router.post("/sign-up", async (req, res) => {
       username: req.body.username,
       email: req.body.email,
       password: hashedPassword,
+      created_at: new Date(),
     });
 
     const newUser = await user.save();
 
-    const token = jwt.sign(
-      {
-        _id: newUser._id,
-        user_id: newUser.user_id,
-        email: newUser.email,
-      },
-      process.env.JWT_SECRET,
-      { expiresIn: "7d" }
+    // Generate access token and refresh token
+    const { accessToken, refreshToken } = generateTokens(newUser);
+
+    // Save refresh token to database
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 7); // 7 days
+
+    newUser.refreshTokens.push({
+      token: refreshToken,
+      createdAt: new Date(),
+      expiresAt: expiresAt,
+      deviceInfo: req.headers["user-agent"] || "Unknown device",
+    });
+    await newUser.save();
+
+    // Send welcome email (non-blocking)
+    sendWelcomeEmail(newUser.email, newUser.username).catch((err) =>
+      console.error("Failed to send welcome email:", err)
     );
 
     res.status(201).json({
-      token,
+      token: accessToken,
+      refreshToken: refreshToken,
       user: {
         _id: newUser._id,
         user_id: newUser.user_id,
@@ -75,35 +111,325 @@ router.post("/sign-up", async (req, res) => {
   }
 });
 router.post("/sign-in", async (req, res) => {
-  const user = await User.findOne({ email: req.body.email });
-  if (!user)
-    return res.status(400).json({ message: "Email or password is invalid!!!" });
+  try {
+    const user = await User.findOne({ email: req.body.email });
+    if (!user)
+      return res
+        .status(400)
+        .json({ message: "Email or password is invalid!!!" });
 
-  const isMatch = await bcrypt.compare(req.body.password, user.password);
-  if (!isMatch)
-    return res.status(400).json({ message: "Email or password is invalid!!!" });
+    const isMatch = await bcrypt.compare(req.body.password, user.password);
+    if (!isMatch)
+      return res
+        .status(400)
+        .json({ message: "Email or password is invalid!!!" });
 
-  const token = jwt.sign(
-    { _id: user._id, username: user.username },
-    JWT_SECRET,
-    { expiresIn: "1d" }
-  );
+    // Generate access token and refresh token
+    const { accessToken, refreshToken } = generateTokens(user);
 
-  res.json({
-    token,
-    user: {
-      _id: user._id,
-      username: user.username,
-      email: user.email,
-    },
-  });
+    // Save refresh token to database
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 7); // 7 days
+
+    // Clean up expired refresh tokens
+    user.refreshTokens = user.refreshTokens.filter(
+      (rt) => rt.expiresAt > new Date()
+    );
+
+    // Add new refresh token
+    user.refreshTokens.push({
+      token: refreshToken,
+      createdAt: new Date(),
+      expiresAt: expiresAt,
+      deviceInfo: req.headers["user-agent"] || "Unknown device",
+    });
+
+    // Limit to 5 active sessions per user
+    if (user.refreshTokens.length > 5) {
+      user.refreshTokens = user.refreshTokens.slice(-5);
+    }
+
+    await user.save();
+
+    res.json({
+      token: accessToken,
+      refreshToken: refreshToken,
+      user: {
+        _id: user._id,
+        username: user.username,
+        email: user.email,
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
 });
 
 router.get("/me", authenticateToken, async (req, res) => {
   try {
-    const user = await User.findById(req.user.user_id).select("-password");
+    const user = await User.findById(req.user._id).select("-password");
     if (!user) return res.status(404).json({ message: "User not found" });
     res.json(user);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Update user profile
+router.put("/profile", authenticateToken, async (req, res) => {
+  try {
+    const { username, avatar_url } = req.body;
+    const updateData = {};
+
+    if (username) updateData.username = username;
+    if (avatar_url) updateData.avatar_url = avatar_url;
+
+    const updatedUser = await User.findByIdAndUpdate(req.user._id, updateData, {
+      new: true,
+      runValidators: true,
+    }).select("-password");
+
+    if (!updatedUser) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    res.json(updatedUser);
+  } catch (err) {
+    res.status(400).json({ message: err.message });
+  }
+});
+
+// Change password
+router.put("/change-password", authenticateToken, async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ message: "Thiếu thông tin mật khẩu" });
+    }
+
+    if (newPassword.length < 6) {
+      return res
+        .status(400)
+        .json({ message: "Mật khẩu mới phải có ít nhất 6 ký tự" });
+    }
+
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    // Verify current password
+    const isMatch = await bcrypt.compare(currentPassword, user.password);
+    if (!isMatch) {
+      return res.status(400).json({ message: "Mật khẩu hiện tại không đúng" });
+    }
+
+    // Hash new password
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    user.password = hashedPassword;
+    await user.save();
+
+    // Send notification email (non-blocking)
+    sendPasswordChangedEmail(user.email, user.username).catch((err) =>
+      console.error("Failed to send password changed email:", err)
+    );
+
+    res.json({ message: "Đổi mật khẩu thành công" });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Forgot password - Generate reset token (simplified version without email)
+router.post("/forgot-password", async (req, res) => {
+  try {
+    const { email } = req.body;
+
+    if (!email) {
+      return res.status(400).json({ message: "Email là bắt buộc" });
+    }
+
+    const user = await User.findOne({ email });
+    if (!user) {
+      // Don't reveal if email exists for security
+      return res.json({
+        message: "Nếu email tồn tại, link reset password đã được gửi",
+      });
+    }
+
+    // Generate reset token (valid for 1 hour)
+    const resetToken = jwt.sign(
+      { _id: user._id, email: user.email },
+      process.env.JWT_SECRET,
+      { expiresIn: "1h" }
+    );
+
+    // Send email with reset link
+    try {
+      await sendResetPasswordEmail(user.email, resetToken, user.username);
+
+      res.json({
+        message: "Link reset password đã được gửi đến email của bạn",
+        // Only return token in development mode
+        ...(process.env.NODE_ENV === "development" && { resetToken }),
+      });
+    } catch (emailError) {
+      console.error("Email service error:", emailError);
+      // Still return success but log error
+      res.json({
+        message: "Link reset password đã được gửi đến email của bạn",
+        resetToken: resetToken, // Fallback for development
+      });
+    }
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Reset password with token
+router.post("/reset-password", async (req, res) => {
+  try {
+    const { token, newPassword } = req.body;
+
+    if (!token || !newPassword) {
+      return res.status(400).json({ message: "Thiếu thông tin" });
+    }
+
+    if (newPassword.length < 6) {
+      return res
+        .status(400)
+        .json({ message: "Mật khẩu phải có ít nhất 6 ký tự" });
+    }
+
+    // Verify reset token
+    let decoded;
+    try {
+      decoded = jwt.verify(token, process.env.JWT_SECRET);
+    } catch (err) {
+      return res
+        .status(400)
+        .json({ message: "Token không hợp lệ hoặc đã hết hạn" });
+    }
+
+    const user = await User.findById(decoded._id);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    // Hash and save new password
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    user.password = hashedPassword;
+
+    // Clear all refresh tokens for security
+    user.refreshTokens = [];
+
+    await user.save();
+
+    // Send notification email (non-blocking)
+    sendPasswordChangedEmail(user.email, user.username).catch((err) =>
+      console.error("Failed to send password changed email:", err)
+    );
+
+    res.json({ message: "Đặt lại mật khẩu thành công" });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Refresh Token endpoint
+router.post("/refresh-token", async (req, res) => {
+  try {
+    const { refreshToken } = req.body;
+
+    if (!refreshToken) {
+      return res.status(401).json({ message: "Refresh token is required" });
+    }
+
+    // Verify refresh token
+    let decoded;
+    try {
+      decoded = jwt.verify(refreshToken, REFRESH_TOKEN_SECRET);
+    } catch (err) {
+      return res
+        .status(403)
+        .json({ message: "Invalid or expired refresh token" });
+    }
+
+    // Find user and check if refresh token exists
+    const user = await User.findById(decoded._id);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    // Check if this refresh token is in the database
+    const tokenExists = user.refreshTokens.some(
+      (rt) => rt.token === refreshToken && rt.expiresAt > new Date()
+    );
+
+    if (!tokenExists) {
+      return res
+        .status(403)
+        .json({ message: "Refresh token not found or expired" });
+    }
+
+    // Generate new access token
+    const newAccessToken = jwt.sign(
+      { _id: user._id, username: user.username, email: user.email },
+      JWT_SECRET,
+      { expiresIn: "15m" }
+    );
+
+    res.json({
+      token: newAccessToken,
+      message: "Token refreshed successfully",
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Logout (invalidate refresh token)
+router.post("/logout", authenticateToken, async (req, res) => {
+  try {
+    const { refreshToken } = req.body;
+
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    // Remove the specific refresh token
+    if (refreshToken) {
+      user.refreshTokens = user.refreshTokens.filter(
+        (rt) => rt.token !== refreshToken
+      );
+    } else {
+      // If no refresh token provided, clear all
+      user.refreshTokens = [];
+    }
+
+    await user.save();
+
+    res.json({ message: "Logged out successfully" });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Logout from all devices
+router.post("/logout-all", authenticateToken, async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    // Clear all refresh tokens
+    user.refreshTokens = [];
+    await user.save();
+
+    res.json({ message: "Logged out from all devices" });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
