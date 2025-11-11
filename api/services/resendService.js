@@ -8,7 +8,7 @@ const sendResetPasswordEmail = async (email, resetToken, userName = "User") => {
     }/reset-password?token=${resetToken}`;
 
     const data = await resend.emails.send({
-      from: "SPTunes <noreply@music-moblie-app.onrender.com>", // Verified domain
+      from: "SPTunes <onboarding@resend.dev>", // Resend test domain (no verification needed)
       to: [email],
       subject: "Reset Your Password - SPTunes 🎵",
       html: `
@@ -205,7 +205,7 @@ const sendResetPasswordEmail = async (email, resetToken, userName = "User") => {
 const sendWelcomeEmail = async (email, userName) => {
   try {
     const data = await resend.emails.send({
-      from: "SPTunes <noreply@music-moblie-app.onrender.com>", // Verified domain
+      from: "SPTunes <onboarding@resend.dev>", // Resend test domain (no verification needed)
       to: [email],
       subject: "Welcome to SPTunes! 🎉🎵",
       html: `
@@ -379,7 +379,7 @@ const sendWelcomeEmail = async (email, userName) => {
 const sendPasswordChangedEmail = async (email, userName) => {
   try {
     const data = await resend.emails.send({
-      from: "SPTunes <noreply@music-moblie-app.onrender.com>", // Verified domain
+      from: "SPTunes <onboarding@resend.dev>", // Resend test domain (no verification needed)
       to: [email],
       subject: "Password Changed Successfully - SPTunes 🔒",
       html: `

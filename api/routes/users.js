@@ -271,23 +271,19 @@ router.post("/forgot-password", async (req, res) => {
       { expiresIn: "1h" }
     );
 
-    // Send email with reset link
-    try {
-      await sendResetPasswordEmail(user.email, resetToken, user.username);
+    // Send email with reset link in background (non-blocking)
+    // This prevents the endpoint from waiting on the email provider and keeps
+    // the API response snappy. Errors are logged but do not block the response.
+    sendResetPasswordEmail(user.email, resetToken, user.username)
+      .then(() => console.log("Reset password email queued/sent"))
+      .catch((emailError) =>
+        console.error("Email service error (background):", emailError)
+      );
 
-      res.json({
-        message: "Link reset password đã được gửi đến email của bạn",
-        // Only return token in development mode
-        ...(process.env.NODE_ENV === "development" && { resetToken }),
-      });
-    } catch (emailError) {
-      console.error("Email service error:", emailError);
-      // Still return success but log error
-      res.json({
-        message: "Link reset password đã được gửi đến email của bạn",
-        resetToken: resetToken, // Fallback for development
-      });
-    }
+    res.json({
+      message: "Link reset password đã được gửi đến email của bạn",
+      ...(process.env.NODE_ENV === "development" && { resetToken }),
+    });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
