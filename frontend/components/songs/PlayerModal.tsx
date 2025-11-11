@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PlayerControls } from "./PlayerControls";
+import { QueueList } from "./QueueList";
 
 const { width, height } = Dimensions.get("window");
 
@@ -31,12 +32,19 @@ interface PlayerModalProps {
   positionMillis: number;
   durationMillis: number;
   currentLyricIndex: number;
+  repeatMode: "off" | "all" | "one";
+  isShuffleOn: boolean;
+  queue: Song[];
+  currentIndex: number | null;
   onClose: () => void;
   onSeekStart: () => void;
   onSeekComplete: (value: number) => void;
   onPlayPausePress: () => void;
   onNext: () => void;
   onPrevious: () => void;
+  onToggleRepeat: () => void;
+  onToggleShuffle: () => void;
+  onJumpToQueueItem: (index: number) => void;
 }
 
 export function PlayerModal({
@@ -45,12 +53,19 @@ export function PlayerModal({
   positionMillis,
   durationMillis,
   currentLyricIndex,
+  repeatMode,
+  isShuffleOn,
+  queue,
+  currentIndex,
   onClose,
   onSeekStart,
   onSeekComplete,
   onPlayPausePress,
   onNext,
   onPrevious,
+  onToggleRepeat,
+  onToggleShuffle,
+  onJumpToQueueItem,
 }: PlayerModalProps) {
   const insets = useSafeAreaInsets();
   const flatListRef = useRef<FlatList>(null);
@@ -260,6 +275,23 @@ export function PlayerModal({
     );
   };
 
+  const renderQueuePage = () => {
+    return (
+      <View style={[styles.pageContent, { 
+        justifyContent: "flex-start", 
+        paddingTop: 30,
+        alignItems: "stretch", 
+      }]}>
+        <QueueList
+          queue={queue}
+          currentIndex={currentIndex}
+          onSongPress={(song, index) => onJumpToQueueItem(index)}
+          isActive={activePageIndex === 2}
+        />
+      </View>
+    );
+  };
+
   if (!selectedSong) return null;
 
   return (
@@ -289,15 +321,23 @@ export function PlayerModal({
                   activePageIndex === 1 && styles.activePaginationDot,
                 ]}
               />
+              <View
+                style={[
+                  styles.paginationDot,
+                  activePageIndex === 2 && styles.activePaginationDot,
+                ]}
+              />
             </View>
           </View>
 
           <FlatList
             ref={flatListRef}
-            data={[1, 2]}
-            renderItem={({ index }) =>
-              index === 0 ? renderPlayerPage() : renderLyricsPage()
-            }
+            data={[1, 2, 3]}
+            renderItem={({ index }) => {
+              if (index === 0) return renderPlayerPage();
+              if (index === 1) return renderLyricsPage();
+              return renderQueuePage();
+            }}
             keyExtractor={(item, index) => index.toString()}
             horizontal
             pagingEnabled
@@ -312,11 +352,15 @@ export function PlayerModal({
               isPlaying={isPlaying}
               positionMillis={positionMillis}
               durationMillis={durationMillis}
+              repeatMode={repeatMode}
+              isShuffleOn={isShuffleOn}
               onSeekStart={onSeekStart}
               onSeekComplete={onSeekComplete}
               onPlayPausePress={onPlayPausePress}
               onNext={onNext}
               onPrevious={onPrevious}
+              onToggleRepeat={onToggleRepeat}
+              onToggleShuffle={onToggleShuffle}
             />
           </View>
         </View>
@@ -366,6 +410,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingBottom: 20,
     justifyContent: "center",
+  },
+  queuePageContent: {
+    width: width,
+    flex: 1,
+    paddingBottom: 20,
   },
   albumContainer: {
     position: "relative",

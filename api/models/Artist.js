@@ -8,6 +8,7 @@ const AlbumInfoSchema = new Schema(
     album_id: Number,
     title: String,
     release_date: String,
+    description: String, // Thêm mô tả album
   },
   { _id: false }
 ); // Tắt _id cho schema con

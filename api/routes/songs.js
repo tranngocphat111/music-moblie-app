@@ -37,7 +37,7 @@ router.post("/", async (req, res) => {
     audio_url: req.body.audio_url,
     artist: req.body.artist,
     album: req.body.album,
-    lyric: req.body.lyric
+    lyric: req.body.lyric,
   });
 
   try {
@@ -48,6 +48,57 @@ router.post("/", async (req, res) => {
   }
 });
 
-// (Bạn có thể tự viết tiếp cho PUT để update và DELETE)
+// PUT: Cập nhật một bài hát theo song_id
+router.put("/:id", async (req, res) => {
+  try {
+    const song = await Song.findOne({ song_id: req.params.id });
+    if (!song) {
+      return res.status(404).json({ message: "Không tìm thấy bài hát" });
+    }
+
+    // Cập nhật các field nếu có trong request
+    if (req.body.title != null) {
+      song.title = req.body.title;
+    }
+    if (req.body.duration != null) {
+      song.duration = req.body.duration;
+    }
+    if (req.body.image_url != null) {
+      song.image_url = req.body.image_url;
+    }
+    if (req.body.audio_url != null) {
+      song.audio_url = req.body.audio_url;
+    }
+    if (req.body.artist != null) {
+      song.artist = req.body.artist;
+    }
+    if (req.body.album != null) {
+      song.album = req.body.album;
+    }
+    if (req.body.lyric != null) {
+      song.lyric = req.body.lyric;
+    }
+
+    const updatedSong = await song.save();
+    res.json(updatedSong);
+  } catch (err) {
+    res.status(400).json({ message: err.message });
+  }
+});
+
+// DELETE: Xóa một bài hát theo song_id
+router.delete("/:id", async (req, res) => {
+  try {
+    const song = await Song.findOne({ song_id: req.params.id });
+    if (!song) {
+      return res.status(404).json({ message: "Không tìm thấy bài hát" });
+    }
+
+    await Song.deleteOne({ song_id: req.params.id });
+    res.json({ message: "Đã xóa bài hát thành công" });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
 
 module.exports = router;

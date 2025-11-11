@@ -17,7 +17,6 @@ const SearchHeader = ({
   isFocused,
   setIsFocused,
   onCancel,
-  showCancelButton = false,
   onSubmitEditing,
   onBlur,
 }: SearchHeaderProps) => {
@@ -74,7 +73,7 @@ const SearchHeader = ({
           </TouchableOpacity>
         )}
       </Animated.View>
-      {showCancelButton && (
+    
         <TouchableOpacity
           onPress={() => {
             Keyboard.dismiss();
@@ -86,7 +85,6 @@ const SearchHeader = ({
         >
           <Text style={styles.cancelButton}>Cancel</Text>
         </TouchableOpacity>
-      )}
     </View>
   );
 };

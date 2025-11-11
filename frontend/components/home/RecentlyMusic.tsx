@@ -85,7 +85,7 @@ const RecentlyMusic: React.FC = () => {
             key={`${item._id ?? item.song_id ?? index}`}
             style={[
               styles.songItem,
-              audio.currentIndex === index && styles.selectedSongItem,
+              audio.currentSong?.song_id === item.song_id && styles.selectedSongItem,
             ]}
             onPress={async () => {
               try {

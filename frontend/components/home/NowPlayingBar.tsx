@@ -58,6 +58,13 @@ const NowPlayingBar: React.FC = () => {
     durationMillis,
     currentLyricIndex,
     seekTo,
+    repeatMode,
+    isShuffleOn,
+    toggleRepeat,
+    toggleShuffle,
+    queue,
+    currentIndex,
+    jumpToQueueItem,
   } = useAudio();
 
   if (!currentSong) return null;
@@ -119,12 +126,19 @@ const NowPlayingBar: React.FC = () => {
           positionMillis={positionMillis}
           durationMillis={durationMillis}
           currentLyricIndex={currentLyricIndex}
+          repeatMode={repeatMode}
+          isShuffleOn={isShuffleOn}
+          queue={queue}
+          currentIndex={currentIndex}
           onClose={() => setIsModalVisible(false)}
           onSeekStart={() => {}}
           onSeekComplete={(position) => seekTo(position)}
           onPlayPausePress={togglePlayPause}
           onNext={playNext}
           onPrevious={playPrevious}
+          onToggleRepeat={toggleRepeat}
+          onToggleShuffle={toggleShuffle}
+          onJumpToQueueItem={jumpToQueueItem}
         />
       )}
     </>
