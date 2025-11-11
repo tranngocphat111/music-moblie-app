@@ -1,140 +1,117 @@
-// contexts/AuthContext.tsx
-import React, {
-  createContext,
-  useState,
-  useContext,
-  useEffect,
-  ReactNode,
-} from "react";
-import * as SecureStore from "expo-secure-store";
-import {
-  loginUser,
-  registerUser,
-  User,
-  AuthResponse,
-  fetchUserByToken,
-} from "../services/authService";
+import React, { createContext, useState, useContext, useEffect } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { API_URL } from "@/constants/Api";
 
-interface AuthCredentials {
+interface User {
+  _id: string;
+  user_id?: string;
+  username: string;
   email: string;
-  password: string;
 }
 
-interface AuthContextType {
+interface AuthContextData {
   user: User | null;
   token: string | null;
-  isLoading: boolean;
-  signIn: (credentials: AuthCredentials) => Promise<User>;
-  signUp: (data: {
-    username: string;
-    email: string;
-    password: string;
-  }) => Promise<User>;
+  loading: boolean;
+  signIn: (email: string, password: string) => Promise<void>;
+  signUp: (username: string, email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
-  error: Error | null;
-  clearError: () => void;
+  isAuthenticated: boolean;
 }
 
-const TOKEN_KEY = "authToken"; // TÊN THỐNG NHẤT
+const AuthContext = createContext<AuthContextData>({} as AuthContextData);
 
-export const AuthContext = createContext<AuthContextType | null>(null);
-
-export const AuthProvider: React.FC<{ children: ReactNode }> = ({
+export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [error, setError] = useState<Error | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  const clearError = () => setError(null);
-
-  // TẢI LẠI TRẠNG THÁI KHI MỞ APP
   useEffect(() => {
-    const loadInitialState = async () => {
-      try {
-        const storedToken = await SecureStore.getItemAsync(TOKEN_KEY);
-        if (storedToken) {
-          setToken(storedToken);
-          try {
-            const fetchedUser = await fetchUserByToken(storedToken);
-            setUser(fetchedUser);
-          } catch (e) {
-            console.error("Token không hợp lệ:", e);
-            await SecureStore.deleteItemAsync(TOKEN_KEY);
-            setToken(null);
-          }
-        }
-      } catch (e) {
-        console.error("Lỗi tải token:", e);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    loadInitialState();
+    loadStorageData();
   }, []);
 
-  // ĐĂNG NHẬP
-  const signIn = async ({
-    email,
-    password,
-  }: AuthCredentials): Promise<User> => {
-    setIsLoading(true);
-    clearError();
+  const loadStorageData = async () => {
     try {
-      const data: AuthResponse = await loginUser(email, password);
+      const storedToken = await AsyncStorage.getItem("@music_app:token");
+      const storedUser = await AsyncStorage.getItem("@music_app:user");
 
-      await SecureStore.setItemAsync(TOKEN_KEY, data.token);
+      if (storedToken && storedUser) {
+        setToken(storedToken);
+        setUser(JSON.parse(storedUser));
+      }
+    } catch (error) {
+      console.error("Error loading storage data:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const signIn = async (email: string, password: string) => {
+    try {
+      const response = await fetch(`${API_URL}/users/sign-in`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ email, password }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Đăng nhập thất bại");
+      }
+
       setToken(data.token);
       setUser(data.user);
 
-      return data.user;
-    } catch (err: any) {
-      const error =
-        err instanceof Error ? err : new Error("Đăng nhập thất bại");
-      setError(error);
+      await AsyncStorage.setItem("@music_app:token", data.token);
+      await AsyncStorage.setItem("@music_app:user", JSON.stringify(data.user));
+    } catch (error) {
+      console.error("Sign in error:", error);
       throw error;
-    } finally {
-      setIsLoading(false);
     }
   };
 
-  // ĐĂNG KÝ
-  const signUp = async (data: {
-    username: string;
-    email: string;
-    password: string;
-  }): Promise<User> => {
-    setIsLoading(true);
-    clearError();
+  const signUp = async (username: string, email: string, password: string) => {
     try {
-      const response: AuthResponse = await registerUser(data);
+      const response = await fetch(`${API_URL}/users/sign-up`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ username, email, password }),
+      });
 
-      // LƯU TOKEN SAU KHI ĐĂNG KÝ
-      await SecureStore.setItemAsync(TOKEN_KEY, response.token);
-      setToken(response.token);
-      setUser(response.user);
+      const data = await response.json();
 
-      return response.user; // TRẢ VỀ USER
-    } catch (err: any) {
-      const error = err instanceof Error ? err : new Error("Đăng ký thất bại");
-      setError(error);
+      if (!response.ok) {
+        throw new Error(data.message || "Đăng ký thất bại");
+      }
+
+      setToken(data.token);
+      setUser(data.user);
+
+      await AsyncStorage.setItem("@music_app:token", data.token);
+      await AsyncStorage.setItem("@music_app:user", JSON.stringify(data.user));
+    } catch (error) {
+      console.error("Sign up error:", error);
       throw error;
-    } finally {
-      setIsLoading(false);
     }
   };
 
-  // ĐĂNG XUẤT
   const signOut = async () => {
-    setIsLoading(true);
-    clearError();
     try {
-      await SecureStore.deleteItemAsync(TOKEN_KEY);
-    } finally {
+      await AsyncStorage.removeItem("@music_app:token");
+      await AsyncStorage.removeItem("@music_app:user");
+
       setToken(null);
       setUser(null);
-      setIsLoading(false);
+    } catch (error) {
+      console.error("Sign out error:", error);
+      throw error;
     }
   };
 
@@ -143,12 +120,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
       value={{
         user,
         token,
-        isLoading,
+        loading,
         signIn,
         signUp,
         signOut,
-        error,
-        clearError,
+        isAuthenticated: !!token && !!user,
       }}
     >
       {children}
@@ -156,8 +132,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
   );
 };
 
-export const useAuth = (): AuthContextType => {
+export const useAuth = () => {
   const context = useContext(AuthContext);
-  if (!context) throw new Error("useAuth phải dùng trong AuthProvider");
+
+  if (!context) {
+    throw new Error("useAuth must be used within an AuthProvider");
+  }
+
   return context;
 };
+
+export default AuthContext;
