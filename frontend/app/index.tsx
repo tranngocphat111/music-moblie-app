@@ -120,7 +120,7 @@ export default function Index() {
   }
 
   if (isAuthenticated) {
-    return <Redirect href="/(tabs)" />;
+    return <Redirect href="/home/home-screen" />;
   }
 
   return <Redirect href="/(onboarding)" />;

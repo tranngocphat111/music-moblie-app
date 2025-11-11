@@ -13,7 +13,7 @@ import type { Song } from "@/types";
 
 interface SongOptionsMenuProps {
   song: Song;
-  userId: number;
+  userEmail: string;
   visible: boolean;
   onClose: () => void;
   onAddToQueue?: () => void;
@@ -22,7 +22,7 @@ interface SongOptionsMenuProps {
 
 export const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
   song,
-  userId,
+  userEmail,
   visible,
   onClose,
   onAddToQueue,
@@ -110,7 +110,7 @@ export const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
         visible={showPlaylistModal}
         onClose={() => setShowPlaylistModal(false)}
         song={song}
-        userId={userId}
+        userEmail={userEmail}
       />
     </>
   );
