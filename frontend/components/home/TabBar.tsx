@@ -79,7 +79,6 @@ const TabBar: React.FC = () => {
   // Determine active tab based on current route
   const isHomeActive = pathname.includes("/home");
   const isSearchActive = pathname.includes("/search");
-  const isSearchActive = pathname.includes('/search');
   const isPlaylistsActive = pathname.includes('/playlists');
   const isAccountActive = pathname.includes('/account');
 

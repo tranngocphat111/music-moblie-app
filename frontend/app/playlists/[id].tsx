@@ -1,18 +1,20 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
   StyleSheet,
-  FlatList,
   TouchableOpacity,
   Image,
   ActivityIndicator,
   Alert,
   TextInput,
-  Modal,
+  Animated,
+  ScrollView,
+  Dimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
 import { API_URL } from "@/constants/Api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -21,6 +23,9 @@ import { useSongsCatalog } from "@/contexts/SongsCatalogContext";
 import type { Song } from "@/types";
 import TabBar from "@/components/home/TabBar";
 import NowPlayingBar from "@/components/home/NowPlayingBar";
+
+const { height: SCREEN_HEIGHT } = Dimensions.get("window");
+const HEADER_HEIGHT = SCREEN_HEIGHT * 0.35;
 
 interface PlaylistSong {
   song_id: string;
@@ -48,6 +53,28 @@ export default function PlaylistDetailScreen() {
   const { user } = useAuth();
   const audio = useAudio();
   const { songsMap } = useSongsCatalog(); // Use shared catalog context
+  
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const playButtonScale = useRef(new Animated.Value(1)).current;
+
+  // Parallax effect for header
+  const headerTranslateY = scrollY.interpolate({
+    inputRange: [0, HEADER_HEIGHT],
+    outputRange: [0, -HEADER_HEIGHT * 0.5],
+    extrapolate: "clamp",
+  });
+
+  const headerScale = scrollY.interpolate({
+    inputRange: [-100, 0, HEADER_HEIGHT],
+    outputRange: [1.2, 1, 0.8],
+    extrapolate: "clamp",
+  });
+
+  const contentOpacity = scrollY.interpolate({
+    inputRange: [0, 100],
+    outputRange: [1, 0],
+    extrapolate: "clamp",
+  });
 
   useEffect(() => {
     if (user?.email && Object.keys(songsMap).length > 0) {
@@ -221,23 +248,41 @@ export default function PlaylistDetailScreen() {
     );
   };
 
+  const animatePlayButton = () => {
+    Animated.sequence([
+      Animated.timing(playButtonScale, {
+        toValue: 0.9,
+        duration: 100,
+        useNativeDriver: true,
+      }),
+      Animated.timing(playButtonScale, {
+        toValue: 1,
+        duration: 100,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  };
+
   const handlePlayAll = async () => {
     if (!playlist || playlist.songs.length === 0) return;
     
-    // Convert PlaylistSong to Song type for AudioContext
-    const songs: Song[] = playlist.songs.map((song) => ({
-      _id: song.song_id,
-      song_id: typeof song.song_id === 'string' ? parseInt(song.song_id) : song.song_id,
-      title: song.title,
-      image_url: song.image_url,
-      artist: typeof song.artist === "string" 
-        ? { artist_id: 0, name: song.artist } 
-        : song.artist,
-      duration: song.duration,
-      audio_url: song.audio_url,
-      album: { album_id: 0, title: "", release_date: "" },
-      lyric: [],
-    }));
+    // Convert PlaylistSong to Song type for AudioContext with lyric from catalog
+    const songs: Song[] = playlist.songs.map((song) => {
+      const catalogSong = songsMap[String(song.song_id)];
+      return {
+        _id: song.song_id,
+        song_id: typeof song.song_id === 'string' ? parseInt(song.song_id) : song.song_id,
+        title: song.title,
+        image_url: song.image_url,
+        artist: typeof song.artist === "string" 
+          ? { artist_id: 0, name: song.artist } 
+          : song.artist,
+        duration: song.duration,
+        audio_url: song.audio_url,
+        album: { album_id: 0, title: "", release_date: "" },
+        lyric: catalogSong?.lyric || [],
+      };
+    });
 
     // Play first song with the entire playlist
     await audio.playSong(songs[0], 0, songs);
@@ -251,6 +296,9 @@ export default function PlaylistDetailScreen() {
     const seconds = Math.floor((item.duration || 0) % 60);
     const formattedDuration = `${minutes}:${seconds.toString().padStart(2, '0')}`;
     
+    // Get lyric from catalog
+    const catalogSong = songsMap[String(item.song_id)];
+    
     // Convert to Song type for audio context
     const songForAudio: Song = {
       _id: item.song_id,
@@ -263,7 +311,7 @@ export default function PlaylistDetailScreen() {
       duration: item.duration || 0,
       audio_url: item.audio_url,
       album: { album_id: 0, title: "", release_date: "" },
-      lyric: [],
+      lyric: catalogSong?.lyric || [],
     };
 
     // Check if this song is currently playing
@@ -277,20 +325,23 @@ export default function PlaylistDetailScreen() {
         ]}
         onPress={async () => {
           try {
-            // Convert all playlist songs to Song type
-            const allSongs: Song[] = playlist!.songs.map((song) => ({
-              _id: song.song_id,
-              song_id: typeof song.song_id === 'string' ? parseInt(song.song_id) : song.song_id,
-              title: song.title,
-              image_url: song.image_url,
-              artist: typeof song.artist === "string" 
-                ? { artist_id: 0, name: song.artist } 
-                : { artist_id: 0, name: song.artist },
-              duration: song.duration,
-              audio_url: song.audio_url,
-              album: { album_id: 0, title: "", release_date: "" },
-              lyric: [],
-            }));
+            // Convert all playlist songs to Song type with lyrics
+            const allSongs: Song[] = playlist!.songs.map((song) => {
+              const catalog = songsMap[String(song.song_id)];
+              return {
+                _id: song.song_id,
+                song_id: typeof song.song_id === 'string' ? parseInt(song.song_id) : song.song_id,
+                title: song.title,
+                image_url: song.image_url,
+                artist: typeof song.artist === "string" 
+                  ? { artist_id: 0, name: song.artist } 
+                  : { artist_id: 0, name: song.artist },
+                duration: song.duration,
+                audio_url: song.audio_url,
+                album: { album_id: 0, title: "", release_date: "" },
+                lyric: catalog?.lyric || [],
+              };
+            });
             await audio.playSong(songForAudio, index, allSongs);
           } catch (e) {
             console.error("Failed to play song from playlist", e);
@@ -348,8 +399,8 @@ export default function PlaylistDetailScreen() {
       <SafeAreaView style={styles.container}>
         <View style={styles.emptyContainer}>
           <Text style={styles.emptyText}>Playlist not found</Text>
-          <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-            <Text style={styles.backButtonText}>Go Back</Text>
+          <TouchableOpacity style={styles.goBackButton} onPress={() => router.back()}>
+            <Text style={styles.goBackButtonText}>Go Back</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -358,108 +409,147 @@ export default function PlaylistDetailScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backIcon} onPress={() => router.back()}>
-          <Ionicons name="chevron-back" size={28} color="#fff" />
+      <View style={styles.container}>
+        {/* Back Button - Fixed position */}
+        <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
+          <Ionicons name="chevron-back" size={24} color="#fff" />
         </TouchableOpacity>
-        <TouchableOpacity style={styles.moreIcon} onPress={handleDeletePlaylist}>
+
+        {/* Delete Button - Fixed position */}
+        <TouchableOpacity style={styles.deleteButton} onPress={handleDeletePlaylist}>
           <Ionicons name="trash-outline" size={24} color="#ff4444" />
         </TouchableOpacity>
-      </View>
 
-      {/* Playlist Header */}
-      <View style={styles.playlistHeader}>
-        <View style={styles.playlistIconContainer}>
-          <View style={styles.playlistIconBg}>
-            <Ionicons name="musical-notes" size={70} color="#1DB954" />
-          </View>
-        </View>
-        {editMode ? (
-          <View style={styles.editContainer}>
-            <TextInput
-              style={styles.editInput}
-              value={editName}
-              onChangeText={setEditName}
-              placeholder="Playlist name"
-              placeholderTextColor="#888"
-              autoFocus
-            />
-            <View style={styles.editButtons}>
-              <TouchableOpacity
-                style={styles.cancelButton}
-                onPress={() => {
-                  setEditMode(false);
-                  setEditName(playlist.name);
-                }}
-              >
-                <Text style={styles.cancelButtonText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.saveButton} onPress={handleUpdatePlaylistName}>
-                <Text style={styles.saveButtonText}>Save</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        ) : (
-          <TouchableOpacity 
-            style={styles.playlistNameContainer}
-            onPress={() => setEditMode(true)}
+        <Animated.ScrollView
+          style={styles.scrollView}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: 160 }}
+          onScroll={Animated.event(
+            [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+            { useNativeDriver: true }
+          )}
+          scrollEventThrottle={16}
+        >
+          {/* Playlist Header with Parallax */}
+          <Animated.View
+            style={{
+              transform: [
+                { translateY: headerTranslateY },
+                { scale: headerScale },
+              ],
+            }}
           >
-            <Text style={styles.playlistName}>{playlist.name}</Text>
-            <Ionicons name="create-outline" size={24} color="#1DB954" style={styles.editIcon} />
-          </TouchableOpacity>
-        )}
-        <View style={styles.statsContainer}>
-          <View style={styles.statItem}>
-            <Ionicons name="musical-note" size={20} color="#1DB954" />
-            <Text style={styles.statText}>
-              {playlist.songs.length} song{playlist.songs.length !== 1 ? "s" : ""}
-            </Text>
-          </View>
-          <View style={styles.statDivider} />
-          <View style={styles.statItem}>
-            <Ionicons name="time-outline" size={20} color="#1DB954" />
-            <Text style={styles.statText}>
-              {Math.floor(playlist.songs.reduce((acc, song) => acc + (song.duration || 0), 0) / 60)} min
-            </Text>
-          </View>
-        </View>
+            <View style={styles.playlistHeader}>
+              <View style={styles.playlistIconContainer}>
+                <View style={styles.playlistIconBg}>
+                  <Ionicons name="musical-notes" size={50} color="#1DB954" />
+                </View>
+              </View>
 
-        {/* Play Button */}
-        {playlist.songs.length > 0 && (
-          <TouchableOpacity 
-            style={styles.playButton}
-            onPress={() => handlePlayAll()}
-          >
-            <Ionicons name="play" size={28} color="#fff" />
-            <Text style={styles.playButtonText}>Play All</Text>
-          </TouchableOpacity>
-        )}
-      </View>
+              <Animated.View style={{ opacity: contentOpacity }}>
+                {editMode ? (
+                  <View style={styles.editContainer}>
+                    <TextInput
+                      style={styles.editInput}
+                      value={editName}
+                      onChangeText={setEditName}
+                      placeholder="Playlist name"
+                      placeholderTextColor="#888"
+                      autoFocus
+                    />
+                    <View style={styles.editButtons}>
+                      <TouchableOpacity
+                        style={styles.cancelButton}
+                        onPress={() => {
+                          setEditMode(false);
+                          setEditName(playlist.name);
+                        }}
+                      >
+                        <Text style={styles.cancelButtonText}>Cancel</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.saveButton} onPress={handleUpdatePlaylistName}>
+                        <Text style={styles.saveButtonText}>Save</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ) : (
+                  <TouchableOpacity 
+                    style={styles.playlistNameContainer}
+                    onPress={() => setEditMode(true)}
+                  >
+                    <Text style={styles.playlistName}>{playlist.name}</Text>
+                    <Ionicons name="create-outline" size={20} color="#1DB954" style={styles.editIcon} />
+                  </TouchableOpacity>
+                )}
 
-      {/* Songs List */}
-      <View style={styles.songsSection}>
-        <View style={styles.songsSectionHeader}>
-          <Text style={styles.songsSectionTitle}>Songs</Text>
-          <Text style={styles.songsSectionCount}>{playlist.songs.length}</Text>
-        </View>
-        <FlatList
-          data={playlist.songs}
-          renderItem={({ item, index }) => renderSongItem({ item, index })}
-          keyExtractor={(item) => item.song_id}
-          contentContainerStyle={styles.listContent}
-          ListEmptyComponent={
-            <View style={styles.emptyListContainer}>
-              <Ionicons name="musical-note-outline" size={60} color="#444" />
-              <Text style={styles.emptyListText}>No songs in this playlist</Text>
+                <View style={styles.statsContainer}>
+                  <View style={styles.statItem}>
+                    <Ionicons name="musical-note" size={16} color="#1DB954" />
+                    <Text style={styles.statText}>
+                      {playlist.songs.length} song{playlist.songs.length !== 1 ? "s" : ""}
+                    </Text>
+                  </View>
+                  <View style={styles.statDivider} />
+                  <View style={styles.statItem}>
+                    <Ionicons name="time-outline" size={16} color="#1DB954" />
+                    <Text style={styles.statText}>
+                      {Math.floor(playlist.songs.reduce((acc, song) => acc + (song.duration || 0), 0) / 60)} min
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Play Button */}
+                {playlist.songs.length > 0 && (
+                  <Animated.View style={{ transform: [{ scale: playButtonScale }] }}>
+                    <TouchableOpacity 
+                      activeOpacity={0.8}
+                      onPress={() => {
+                        animatePlayButton();
+                        handlePlayAll();
+                      }}
+                    >
+                      <LinearGradient
+                        colors={['#1DB954', '#1ed760', '#1DB954']}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={styles.playButton}
+                      >
+                        <Ionicons name="play" size={24} color="#fff" />
+                        <Text style={styles.playButtonText}>Play All</Text>
+                      </LinearGradient>
+                    </TouchableOpacity>
+                  </Animated.View>
+                )}
+              </Animated.View>
             </View>
-          }
-        />
-      </View>
+          </Animated.View>
 
-      <View style={{ position: "absolute", bottom: 0, left: 0, right: 0 }}>
-        <NowPlayingBar />
-        <TabBar />
+          {/* Songs Section */}
+          <View style={styles.songsSection}>
+            <View style={styles.songsSectionHeader}>
+              <Text style={styles.songsSectionTitle}>Songs</Text>
+              <Text style={styles.songsSectionCount}>{playlist.songs.length}</Text>
+            </View>
+
+            {playlist.songs.length === 0 ? (
+              <View style={styles.emptyListContainer}>
+                <Ionicons name="musical-note-outline" size={60} color="#444" />
+                <Text style={styles.emptyListText}>No songs in this playlist</Text>
+              </View>
+            ) : (
+              playlist.songs.map((item, index) => (
+                <React.Fragment key={`song-${item.song_id}-${index}`}>
+                  {renderSongItem({ item, index })}
+                </React.Fragment>
+              ))
+            )}
+          </View>
+        </Animated.ScrollView>
+
+        <View style={{ position: "absolute", bottom: 0, left: 0, right: 0 }}>
+          <NowPlayingBar />
+          <TabBar />
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -470,63 +560,77 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#121212",
   },
-  header: {
-    flexDirection: "row",
+  scrollView: {
+    flex: 1,
+  },
+  backButton: {
+    position: "absolute",
+    top: 16,
+    left: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    justifyContent: "center",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    zIndex: 10,
   },
-  backIcon: {
-    padding: 4,
-  },
-  moreIcon: {
-    padding: 4,
+  deleteButton: {
+    position: "absolute",
+    top: 16,
+    right: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    justifyContent: "center",
+    alignItems: "center",
+    zIndex: 10,
   },
   playlistHeader: {
     alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 24,
-    borderBottomWidth: 1,
-    borderBottomColor: "#333",
+    paddingHorizontal: 20,
+    paddingTop: 80,
+    paddingBottom: 32,
+    minHeight: HEADER_HEIGHT,
   },
   playlistIconContainer: {
-    width: 140,
-    height: 140,
-    borderRadius: 70,
+    width: 100,
+    height: 100,
+    borderRadius: 50,
     justifyContent: "center",
     alignItems: "center",
-    marginBottom: 20,
+    marginBottom: 16,
     shadowColor: "#1DB954",
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.6,
-    shadowRadius: 20,
-    elevation: 10,
+    shadowOpacity: 0.5,
+    shadowRadius: 15,
+    elevation: 8,
   },
   playlistIconBg: {
-    width: 140,
-    height: 140,
-    borderRadius: 70,
+    width: 100,
+    height: 100,
+    borderRadius: 50,
     backgroundColor: "rgba(29, 185, 84, 0.15)",
     justifyContent: "center",
     alignItems: "center",
-    borderWidth: 3,
+    borderWidth: 2,
     borderColor: "#1DB954",
   },
   playlistNameContainer: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 20,
+    gap: 8,
+    marginBottom: 12,
   },
   playlistName: {
-    fontSize: 32,
+    fontSize: 24,
     fontWeight: "bold",
     color: "#fff",
     textAlign: "center",
   },
   editIcon: {
-    marginTop: 4,
+    marginTop: 2,
   },
   statsContainer: {
     flexDirection: "row",
@@ -547,7 +651,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#333",
   },
   statText: {
-    fontSize: 16,
+    fontSize: 13,
     color: "#b3b3b3",
     fontWeight: "500",
   },
@@ -555,23 +659,24 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#1DB954",
     paddingVertical: 14,
     paddingHorizontal: 32,
     borderRadius: 30,
-    marginTop: 24,
-    gap: 12,
+    marginTop: 20,
+    gap: 10,
     alignSelf: "center",
     shadowColor: "#1DB954",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    elevation: 6,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.5,
+    shadowRadius: 10,
+    elevation: 8,
+    minWidth: 160,
   },
   playButtonText: {
-    fontSize: 18,
-    fontWeight: "bold",
+    fontSize: 16,
+    fontWeight: "700",
     color: "#fff",
+    letterSpacing: 0.5,
   },
   editContainer: {
     width: "100%",
@@ -704,13 +809,13 @@ const styles = StyleSheet.create({
     color: "#888",
     marginBottom: 20,
   },
-  backButton: {
+  goBackButton: {
     paddingHorizontal: 24,
     paddingVertical: 12,
     backgroundColor: "#1DB954",
     borderRadius: 24,
   },
-  backButtonText: {
+  goBackButtonText: {
     color: "#fff",
     fontSize: 16,
     fontWeight: "600",

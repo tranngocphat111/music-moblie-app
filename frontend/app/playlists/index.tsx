@@ -14,7 +14,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { API_URL } from "@/constants/Api";
 import TabBar from "@/components/home/TabBar";
+import NowPlayingBar from "@/components/home/NowPlayingBar";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAudio } from "@/contexts/AudioContext";
 import { useSongsCatalog } from "@/contexts/SongsCatalogContext";
 import type { Song } from "@/types";
 
@@ -42,6 +44,7 @@ export default function PlaylistsScreen() {
   const [favorites, setFavorites] = useState<FavoriteSong[]>([]);
   const [loading, setLoading] = useState(false);
   const { user } = useAuth();
+  const audio = useAudio();
   const { songsMap } = useSongsCatalog(); // Use shared catalog context
 
   useEffect(() => {
@@ -186,8 +189,6 @@ export default function PlaylistsScreen() {
       ? `${artists.slice(0, 3).join(", ")}...` 
       : artists.join(", ");
     
-    console.log("Playlist:", item.name, "Cover image:", coverImage);
-    
     return (
       <TouchableOpacity
         style={styles.playlistCard}
@@ -202,8 +203,6 @@ export default function PlaylistsScreen() {
                 <Image
                   source={{ uri: coverImage }}
                   style={styles.playlistImage}
-                  onError={(e) => console.log("Image load error:", e.nativeEvent)}
-                  onLoad={() => console.log("Image loaded successfully:", coverImage)}
                 />
                 {/* Overlay gradient for book effect */}
                 <View style={styles.bookOverlay} />
@@ -239,19 +238,62 @@ export default function PlaylistsScreen() {
     );
   };
 
-  const renderFavoriteItem = ({ item }: { item: FavoriteSong }) => {
+  const renderFavoriteItem = ({ item, index }: { item: FavoriteSong; index: number }) => {
     const imageUri = item.image_url && item.image_url.trim() !== "" ? item.image_url : null;
     
-    console.log("Favorite:", item.title, "Image URI:", imageUri);
+    // Get lyric from catalog
+    const catalogSong = songsMap[String(item.song_id)];
+    
+    // Convert to Song type for audio context
+    const songForAudio: Song = {
+      _id: item.song_id,
+      song_id: typeof item.song_id === 'string' ? parseInt(item.song_id) : item.song_id,
+      title: item.title || "Unknown Song",
+      image_url: item.image_url,
+      artist: typeof item.artist === "string" 
+        ? { artist_id: 0, name: item.artist } 
+        : { artist_id: 0, name: item.artist || "Unknown Artist" },
+      duration: item.duration || 0,
+      audio_url: item.audio_url,
+      album: { album_id: 0, title: "", release_date: "" },
+      lyric: catalogSong?.lyric || [],
+    };
+
+    // Check if this song is currently playing
+    const isCurrentSong = audio.currentSong?.song_id === songForAudio.song_id;
     
     return (
-      <View style={styles.favoriteItem}>
+      <TouchableOpacity 
+        style={[styles.favoriteItem, isCurrentSong && styles.selectedFavoriteItem]}
+        onPress={async () => {
+          try {
+            // Convert all favorites to Song type with lyrics
+            const allSongs: Song[] = favorites.map((song) => {
+              const catalog = songsMap[String(song.song_id)];
+              return {
+                _id: song.song_id,
+                song_id: typeof song.song_id === 'string' ? parseInt(song.song_id) : song.song_id,
+                title: song.title,
+                image_url: song.image_url,
+                artist: typeof song.artist === "string" 
+                  ? { artist_id: 0, name: song.artist } 
+                  : { artist_id: 0, name: song.artist },
+                duration: song.duration,
+                audio_url: song.audio_url,
+                album: { album_id: 0, title: "", release_date: "" },
+                lyric: catalog?.lyric || [],
+              };
+            });
+            await audio.playSong(songForAudio, index, allSongs);
+          } catch (e) {
+            console.error("Failed to play song from favorites", e);
+          }
+        }}
+      >
         {imageUri ? (
           <Image 
             source={{ uri: imageUri }} 
             style={styles.favoriteImage}
-            onError={(e) => console.log("Favorite image load error:", e.nativeEvent)}
-            onLoad={() => console.log("Favorite image loaded:", imageUri)}
           />
         ) : (
           <View style={[styles.favoriteImage, styles.favoritePlaceholder]}>
@@ -268,11 +310,14 @@ export default function PlaylistsScreen() {
         </View>
         <TouchableOpacity
           style={styles.favoriteHeart}
-          onPress={() => handleRemoveFavorite(item.song_id)}
+          onPress={(e) => {
+            e.stopPropagation();
+            handleRemoveFavorite(item.song_id);
+          }}
         >
           <Ionicons name="heart" size={24} color="#1DB954" />
         </TouchableOpacity>
-      </View>
+      </TouchableOpacity>
     );
   };
 
@@ -326,7 +371,7 @@ export default function PlaylistsScreen() {
       ) : (
         <FlatList
           data={favorites}
-          renderItem={renderFavoriteItem}
+          renderItem={({ item, index }) => renderFavoriteItem({ item, index })}
           keyExtractor={(item) => item.song_id}
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={
@@ -341,7 +386,10 @@ export default function PlaylistsScreen() {
         />
       )}
 
-      <TabBar />
+      <View style={{ position: "absolute", bottom: 0, left: 0, right: 0 }}>
+        <NowPlayingBar />
+        <TabBar />
+      </View>
     </SafeAreaView>
   );
 }
@@ -486,6 +534,11 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: "#282828",
+  },
+  selectedFavoriteItem: {
+    backgroundColor: "rgba(29, 185, 84, 0.15)",
+    borderLeftWidth: 3,
+    borderLeftColor: "#1DB954",
   },
   favoriteImage: {
     width: 50,
