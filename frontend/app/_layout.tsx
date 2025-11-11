@@ -19,7 +19,7 @@ export default function RootLayout() {
           <Stack.Screen name="(onboarding)" />
           <Stack.Screen name="(auth)" />
           <Stack.Screen name="(modals)" />
-          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="(account)" />
           <Stack.Screen name="home/home-screen" />
           <Stack.Screen name="songs/SongScreen" />
         </Stack>

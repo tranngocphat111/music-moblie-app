@@ -286,7 +286,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setRefreshToken(null);
       setUser(null);
 
-      router.replace("/(auth)/login");
+      router.replace("/(auth)/sign-in");
     } catch (error) {
       console.error("Logout error:", error);
     }
