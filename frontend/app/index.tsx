@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { router } from "expo-router";
+import { router, Redirect } from "expo-router";
+import { useAuth } from "@/contexts/AuthContext";
 import { useEffect, useRef } from "react";
 import {
   Animated,
@@ -9,10 +10,11 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
-  View
+  View,
+  ActivityIndicator,
 } from "react-native";
 
-const { width } = Dimensions.get('window');
+const { width } = Dimensions.get("window");
 
 interface NavItemProps {
   icon: any;
@@ -23,7 +25,14 @@ interface NavItemProps {
   delay: number;
 }
 
-const NavItem = ({ icon, title, subtitle, route, color, delay }: NavItemProps) => {
+const NavItem = ({
+  icon,
+  title,
+  subtitle,
+  route,
+  color,
+  delay,
+}: NavItemProps) => {
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(30)).current;
 
@@ -57,19 +66,25 @@ const NavItem = ({ icon, title, subtitle, route, color, delay }: NavItemProps) =
         activeOpacity={0.7}
       >
         <LinearGradient
-          colors={['rgba(255, 255, 255, 0.05)', 'rgba(255, 255, 255, 0.02)']}
+          colors={["rgba(255, 255, 255, 0.05)", "rgba(255, 255, 255, 0.02)"]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.navItemGradient}
         >
-          <View style={[styles.iconContainer, { backgroundColor: color + '20' }]}>
+          <View
+            style={[styles.iconContainer, { backgroundColor: color + "20" }]}
+          >
             <Ionicons name={icon} size={28} color={color} />
           </View>
           <View style={styles.navItemText}>
             <Text style={styles.navItemTitle}>{title}</Text>
             <Text style={styles.navItemSubtitle}>{subtitle}</Text>
           </View>
-          <Ionicons name="chevron-forward" size={24} color="rgba(255,255,255,0.3)" />
+          <Ionicons
+            name="chevron-forward"
+            size={24}
+            color="rgba(255,255,255,0.3)"
+          />
         </LinearGradient>
       </TouchableOpacity>
     </Animated.View>
@@ -77,6 +92,7 @@ const NavItem = ({ icon, title, subtitle, route, color, delay }: NavItemProps) =
 };
 
 export default function Index() {
+  const { isAuthenticated, isLoading } = useAuth();
   const titleAnim = useRef(new Animated.Value(0)).current;
   const subtitleAnim = useRef(new Animated.Value(0)).current;
 
@@ -95,11 +111,25 @@ export default function Index() {
     ]).start();
   }, []);
 
+  if (isLoading) {
+    return (
+      <View style={styles.container}>
+        <ActivityIndicator size="large" color="#6c5ce7" />
+      </View>
+    );
+  }
+
+  if (isAuthenticated) {
+    return <Redirect href="/(tabs)" />;
+  }
+
+  return <Redirect href="/(onboarding)" />;
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" />
       <LinearGradient
-        colors={['#1DB954', '#121212', '#000000']}
+        colors={["#1DB954", "#121212", "#000000"]}
         style={styles.background}
       >
         {/* Header */}
@@ -168,7 +198,7 @@ export default function Index() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#121212',
+    backgroundColor: "#121212",
   },
   background: {
     flex: 1,
@@ -180,15 +210,15 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 42,
-    fontWeight: '800',
-    color: '#fff',
+    fontWeight: "800",
+    color: "#fff",
     marginBottom: 8,
     letterSpacing: -1,
   },
   subtitle: {
     fontSize: 16,
-    color: 'rgba(255, 255, 255, 0.6)',
-    fontWeight: '400',
+    color: "rgba(255, 255, 255, 0.6)",
+    fontWeight: "400",
   },
   navContainer: {
     paddingHorizontal: 20,
@@ -196,27 +226,27 @@ const styles = StyleSheet.create({
   },
   navItem: {
     borderRadius: 16,
-    overflow: 'hidden',
+    overflow: "hidden",
     elevation: 5,
-    shadowColor: '#000',
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
   },
   navItemGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: "rgba(255, 255, 255, 0.08)",
     borderRadius: 16,
   },
   iconContainer: {
     width: 56,
     height: 56,
     borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: "center",
+    alignItems: "center",
     marginRight: 16,
   },
   navItemText: {
@@ -224,25 +254,25 @@ const styles = StyleSheet.create({
   },
   navItemTitle: {
     fontSize: 18,
-    fontWeight: '700',
-    color: '#fff',
+    fontWeight: "700",
+    color: "#fff",
     marginBottom: 4,
   },
   navItemSubtitle: {
     fontSize: 13,
-    color: 'rgba(255, 255, 255, 0.5)',
-    fontWeight: '400',
+    color: "rgba(255, 255, 255, 0.5)",
+    fontWeight: "400",
   },
   footer: {
-    position: 'absolute',
+    position: "absolute",
     bottom: 30,
     left: 0,
     right: 0,
-    alignItems: 'center',
+    alignItems: "center",
   },
   footerText: {
     fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.3)',
-    fontWeight: '500',
+    color: "rgba(255, 255, 255, 0.3)",
+    fontWeight: "500",
   },
 });

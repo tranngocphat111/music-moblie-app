@@ -36,6 +36,14 @@ const UserSchema = new Schema(
     playlists: [PlaylistSchema], // Mảng chứa các playlist
     favorite_songs: [SongSchema], // Mảng chứa các bài hát yêu thích
     listen_history: [ListenHistorySchema], // Mảng chứa lịch sử nghe
+    refreshTokens: [
+      {
+        token: String,
+        createdAt: { type: Date, default: Date.now },
+        expiresAt: Date,
+        deviceInfo: String, // Optional: track which device
+      },
+    ], // Array of refresh tokens for multiple device support
   },
   { collection: "users" }
 ); // Tên collection (bảng) trong database
