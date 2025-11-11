@@ -23,6 +23,7 @@ export default function RootLayout() {
             <Stack.Screen name="(modals)" />
             <Stack.Screen name="(account)" />
             <Stack.Screen name="home/home-screen" />
+            <Stack.Screen name="search/search-screen" />
             <Stack.Screen name="songs/SongScreen" />
           </Stack>
         </AudioProvider>
