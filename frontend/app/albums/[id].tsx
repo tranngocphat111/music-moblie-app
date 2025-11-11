@@ -1,8 +1,11 @@
 import { COLORS } from "@/constants/Colors";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import React from "react";
+import React, { useRef, useState } from "react";
 import {
+  ActivityIndicator,
+  Animated,
+  Dimensions,
   Image,
   ScrollView,
   StyleSheet,
@@ -12,6 +15,13 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { useFetchAlbumDetail } from "@/hooks/useFetchAlbumDetail";
+import TabBar from "@/components/home/TabBar";
+import NowPlayingBar from "@/components/home/NowPlayingBar";
+import { useAudio } from "@/contexts/AudioContext";
+
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
+const HEADER_HEIGHT = SCREEN_HEIGHT * 0.45;
 
 const styles = StyleSheet.create({
   safeArea: {
@@ -24,85 +34,139 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+  headerImage: {
+    height: HEADER_HEIGHT,
+    width: SCREEN_WIDTH,
+  },
+  headerOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(0,0,0,0.4)",
+  },
+  headerContent: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    padding: 24,
+    paddingBottom: 32,
   },
   backButton: {
+    position: "absolute",
+    top: 16,
+    left: 16,
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "rgba(0,0,0,0.5)",
+    backgroundColor: "rgba(0,0,0,0.6)",
     justifyContent: "center",
     alignItems: "center",
-  },
-  albumCover: {
-    width: 280,
-    height: 280,
-    borderRadius: 16,
-    alignSelf: "center",
-    marginTop: 20,
-    marginBottom: 24,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.5,
-    shadowRadius: 16,
-    elevation: 12,
-  },
-  albumInfo: {
-    paddingHorizontal: 24,
-    marginBottom: 24,
+    zIndex: 10,
   },
   albumTitle: {
     fontSize: 32,
-    fontWeight: "bold",
+    fontWeight: "900",
     color: COLORS.primaryText,
-    marginBottom: 16,
-    textAlign: "center",
-  },
-  albumDescription: {
-    fontSize: 14,
-    color: COLORS.secondaryText,
-    lineHeight: 20,
-    textAlign: "center",
     marginBottom: 8,
+    textShadowColor: "rgba(0, 0, 0, 0.8)",
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 8,
   },
-  showMoreButton: {
-    alignSelf: "center",
-  },
-  showMoreText: {
-    fontSize: 14,
-    color: COLORS.accent,
+  albumArtist: {
+    fontSize: 16,
     fontWeight: "600",
+    color: COLORS.primaryText,
+    marginBottom: 12,
   },
-  songList: {
-    paddingHorizontal: 16,
-    paddingBottom: 40,
-  },
-  songItem: {
+  metaRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 12,
+    gap: 16,
+  },
+  metaBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(255,255,255,0.2)",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    gap: 6,
+  },
+  metaText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: COLORS.primaryText,
+  },
+  contentContainer: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    marginTop: -24,
+    paddingTop: 24,
+  },
+  descriptionSection: {
+    paddingHorizontal: 20,
+    marginBottom: 24,
+  },
+  descriptionTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: COLORS.primaryText,
     marginBottom: 8,
   },
-  songNumber: {
-    width: 24,
-    fontSize: 16,
+  descriptionText: {
+    fontSize: 14,
     color: COLORS.secondaryText,
+    lineHeight: 22,
+  },
+  sectionHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    marginBottom: 16,
+    marginTop: 8,
+  },
+  sectionTitle: {
+    fontSize: 20,
+    fontWeight: "700",
+    color: COLORS.primaryText,
+  },
+  songCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(255,255,255,0.05)",
+    marginHorizontal: 20,
+    marginBottom: 12,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.1)",
+  },
+  selectedSongCard: {
+    backgroundColor: "rgba(29, 185, 84, 0.15)",
+    borderColor: COLORS.accent,
+  },
+  songNumber: {
+    fontSize: 16,
     fontWeight: "600",
+    color: COLORS.secondaryText,
+    width: 24,
+    marginRight: 12,
   },
   songCover: {
     width: 56,
     height: 56,
     borderRadius: 8,
-    marginHorizontal: 12,
+    marginRight: 12,
   },
   songInfo: {
     flex: 1,
+    marginRight: 12,
   },
   songTitle: {
     fontSize: 16,
@@ -110,155 +174,281 @@ const styles = StyleSheet.create({
     color: COLORS.primaryText,
     marginBottom: 4,
   },
-  songArtist: {
-    fontSize: 14,
+  songMeta: {
+    fontSize: 13,
     color: COLORS.secondaryText,
   },
-  moreButton: {
-    padding: 8,
+  playButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: COLORS.accent,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingTop: 100,
+  },
+  errorContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 24,
+  },
+  errorText: {
+    fontSize: 16,
+    color: COLORS.error,
+    textAlign: "center",
   },
 });
 
-// Dữ liệu giả cho demo
-const albumData: any = {
-  "1": {
-    id: "1",
-    title: "Rescue Me",
-    artist: "One Republic",
-    image: "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?w=400",
-    description:
-      "It is a long established fact that a reader will be distracted by the readable content of a page when looking at its layout. The point of using Lorem Ipsum is that it...",
-    songs: [
-      {
-        id: "1",
-        number: "01",
-        title: "Nice For What",
-        artist: "Many Jone",
-        image:
-          "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?w=200",
-      },
-      {
-        id: "2",
-        number: "02",
-        title: "Where can I get some ?",
-        artist: "Many Wokiy",
-        image:
-          "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?w=200",
-      },
-      {
-        id: "3",
-        number: "03",
-        title: "Why do we use it ?",
-        artist: "Alan Walker",
-        image:
-          "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?w=200",
-      },
-    ],
-  },
-  "2": {
-    id: "2",
-    title: "Sunflower",
-    artist: "Post Malone",
-    image: "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=400",
-    description:
-      "A collection of amazing tracks from Post Malone featuring his unique style and sound.",
-    songs: [
-      {
-        id: "1",
-        number: "01",
-        title: "Sunflower",
-        artist: "Post Malone",
-        image:
-          "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=200",
-      },
-    ],
-  },
-};
-
 const AlbumDetailScreen: React.FC = () => {
   const { id } = useLocalSearchParams();
-  const [showFullDescription, setShowFullDescription] = React.useState(false);
+  const { album, loading, error } = useFetchAlbumDetail(id);
+  const audio = useAudio();
 
-  // Lấy dữ liệu album theo id
-  const album = albumData[id as string] || albumData["1"];
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+
+  // Start fade-in animation when component mounts
+  React.useEffect(() => {
+    if (album) {
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 600,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [album]);
+
+  // Parallax effect for header image
+  const headerTranslateY = scrollY.interpolate({
+    inputRange: [0, HEADER_HEIGHT],
+    outputRange: [0, -HEADER_HEIGHT * 0.5],
+    extrapolate: "clamp",
+  });
+
+  const headerScale = scrollY.interpolate({
+    inputRange: [-100, 0, HEADER_HEIGHT],
+    outputRange: [1.2, 1, 0.9],
+    extrapolate: "clamp",
+  });
+
+  const contentOpacity = scrollY.interpolate({
+    inputRange: [0, 100],
+    outputRange: [1, 0],
+    extrapolate: "clamp",
+  });
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={["top"]}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <LinearGradient
+          colors={["#1DB954", "#0d5c2f", "#0a3d1f", "#121212"]}
+          locations={[0, 0.15, 0.25, 0.4]}
+          style={styles.gradient}
+        >
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color={COLORS.accent} />
+          </View>
+        </LinearGradient>
+      </SafeAreaView>
+    );
+  }
+
+  if (error || !album) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={["top"]}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <LinearGradient
+          colors={["#1DB954", "#0d5c2f", "#0a3d1f", "#121212"]}
+          locations={[0, 0.15, 0.25, 0.4]}
+          style={styles.gradient}
+        >
+          <View style={styles.errorContainer}>
+            <Text style={styles.errorText}>{error || "Album not found"}</Text>
+            <TouchableOpacity
+              style={[styles.backButton, { marginTop: 20 }]}
+              onPress={() => router.back()}
+            >
+              <Text style={{ color: COLORS.primaryText }}>Go Back</Text>
+            </TouchableOpacity>
+          </View>
+        </LinearGradient>
+      </SafeAreaView>
+    );
+  }
+
+  // Calculate total duration
+  const totalDuration = album.songs.reduce(
+    (acc, song) => acc + song.duration,
+    0
+  );
+  const totalMinutes = Math.floor(totalDuration / 60);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <Stack.Screen options={{ headerShown: false }} />
 
-      <LinearGradient
-        colors={["#1E3A8A", "#1E40AF", "#1E3A8A", "#121212"]}
-        locations={[0, 0.2, 0.4, 0.7]}
-        style={styles.gradient}
-      >
-        <ScrollView
+      <View style={styles.gradient}>
+        {/* Back Button - Fixed position */}
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={() => router.back()}
+        >
+          <Ionicons name="chevron-back" size={24} color={COLORS.primaryText} />
+        </TouchableOpacity>
+
+        <Animated.ScrollView
           style={styles.container}
           showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: 160 }}
+          onScroll={Animated.event(
+            [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+            { useNativeDriver: true }
+          )}
+          scrollEventThrottle={16}
         >
-          {/* Header */}
-          <View style={styles.header}>
-            <TouchableOpacity
-              style={styles.backButton}
-              onPress={() => router.back()}
+          {/* Header Image with Overlay and Parallax */}
+          <Animated.View
+            style={{
+              opacity: fadeAnim,
+              transform: [
+                { translateY: headerTranslateY },
+                { scale: headerScale },
+              ],
+            }}
+          >
+            <Image
+              source={{ uri: album.image_url }}
+              style={styles.headerImage}
+              resizeMode="cover"
+            />
+            <LinearGradient
+              colors={["transparent", "rgba(0,0,0,0.3)", "rgba(18,18,18,0.95)"]}
+              style={styles.headerOverlay}
+            />
+
+            {/* Album Info Overlay */}
+            <Animated.View
+              style={[styles.headerContent, { opacity: contentOpacity }]}
             >
-              <Ionicons
-                name="chevron-back"
-                size={24}
-                color={COLORS.primaryText}
-              />
-            </TouchableOpacity>
-          </View>
+              <Text style={styles.albumTitle}>{album.title}</Text>
+              <Text style={styles.albumArtist}>{album.artist}</Text>
+              <View style={styles.metaRow}>
+                <View style={styles.metaBadge}>
+                  <Ionicons
+                    name="calendar-outline"
+                    size={14}
+                    color={COLORS.primaryText}
+                  />
+                  <Text style={styles.metaText}>
+                    {new Date(album.release_date).getFullYear()}
+                  </Text>
+                </View>
+                <View style={styles.metaBadge}>
+                  <Ionicons
+                    name="musical-notes-outline"
+                    size={14}
+                    color={COLORS.primaryText}
+                  />
+                  <Text style={styles.metaText}>
+                    {album.songs.length} Songs
+                  </Text>
+                </View>
+                <View style={styles.metaBadge}>
+                  <Ionicons
+                    name="time-outline"
+                    size={14}
+                    color={COLORS.primaryText}
+                  />
+                  <Text style={styles.metaText}>{totalMinutes} min</Text>
+                </View>
+              </View>
+            </Animated.View>
+          </Animated.View>
 
-          {/* Album Cover */}
-          <Image source={{ uri: album.image }} style={styles.albumCover} />
+          {/* Content Container */}
+          <View style={styles.contentContainer}>
+            {/* Description Section */}
+            {album.description && (
+              <View style={styles.descriptionSection}>
+                <Text style={styles.descriptionTitle}>About this album</Text>
+                <Text style={styles.descriptionText}>{album.description}</Text>
+              </View>
+            )}
 
-          {/* Album Info */}
-          <View style={styles.albumInfo}>
-            <Text style={styles.albumTitle}>{album.title}</Text>
+            {/* Songs Section */}
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Track List</Text>
+            </View>
 
-            <Text
-              style={styles.albumDescription}
-              numberOfLines={showFullDescription ? undefined : 3}
-            >
-              {album.description}
-            </Text>
-
-            <TouchableOpacity
-              style={styles.showMoreButton}
-              onPress={() => setShowFullDescription(!showFullDescription)}
-            >
-              <Text style={styles.showMoreText}>
-                {showFullDescription ? "Show less" : "Show more"}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Song List */}
-          <View style={styles.songList}>
-            {album.songs.map((song: any) => (
-              <TouchableOpacity key={song.id} style={styles.songItem}>
-                <Text style={styles.songNumber}>{song.number}</Text>
-                <Image source={{ uri: song.image }} style={styles.songCover} />
+            {album.songs.map((song, index) => (
+              <TouchableOpacity
+                key={song.song_id}
+                style={[
+                  styles.songCard,
+                  audio.currentSong?.song_id === song.song_id &&
+                    styles.selectedSongCard,
+                ]}
+                onPress={async () => {
+                  try {
+                    await audio.playSong(song, index, album.songs);
+                  } catch (e) {
+                    console.error("Failed to play song from album", e);
+                  }
+                }}
+              >
+                <Text style={styles.songNumber}>
+                  {String(index + 1).padStart(2, "0")}
+                </Text>
+                <Image
+                  source={{ uri: song.image_url }}
+                  style={styles.songCover}
+                />
                 <View style={styles.songInfo}>
                   <Text style={styles.songTitle} numberOfLines={1}>
                     {song.title}
                   </Text>
-                  <Text style={styles.songArtist} numberOfLines={1}>
-                    {song.artist}
+                  <Text style={styles.songMeta} numberOfLines={1}>
+                    {song.artist.name}
                   </Text>
                 </View>
-                <TouchableOpacity style={styles.moreButton}>
+                <TouchableOpacity
+                  style={styles.playButton}
+                  onPress={async (e) => {
+                    e.stopPropagation();
+                    try {
+                      await audio.playSong(song, index, album.songs);
+                    } catch (e) {
+                      console.error("Failed to play song from album", e);
+                    }
+                  }}
+                >
                   <Ionicons
-                    name="ellipsis-horizontal"
+                    name={
+                      audio.currentSong?.song_id === song.song_id
+                        ? "pause"
+                        : "play"
+                    }
                     size={20}
-                    color={COLORS.secondaryText}
+                    color={COLORS.background}
                   />
                 </TouchableOpacity>
               </TouchableOpacity>
             ))}
           </View>
-        </ScrollView>
-      </LinearGradient>
+        </Animated.ScrollView>
+
+        <View style={{ position: "absolute", bottom: 0, left: 0, right: 0 }}>
+          <NowPlayingBar />
+          <TabBar />
+        </View>
+      </View>
     </SafeAreaView>
   );
 };

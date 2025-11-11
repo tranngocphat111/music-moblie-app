@@ -1,8 +1,11 @@
 import { COLORS } from "@/constants/Colors";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import React from "react";
+import React, { useRef, useState } from "react";
 import {
+  ActivityIndicator,
+  Animated,
+  Dimensions,
   Image,
   ScrollView,
   StyleSheet,
@@ -13,6 +16,13 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { useFetchArtistDetail } from "@/hooks/useFetchArtistDetail";
+import TabBar from "@/components/home/TabBar";
+import NowPlayingBar from "@/components/home/NowPlayingBar";
+import { useAudio } from "@/contexts/AudioContext";
+
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
+const HEADER_HEIGHT = SCREEN_HEIGHT * 0.45;
 
 const styles = StyleSheet.create({
   safeArea: {
@@ -25,89 +35,125 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+  headerImage: {
+    height: HEADER_HEIGHT,
+    width: SCREEN_WIDTH,
+  },
+  headerOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(0,0,0,0.4)",
+  },
+  headerContent: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    padding: 24,
+    paddingBottom: 32,
   },
   backButton: {
+    position: "absolute",
+    top: 16,
+    left: 16,
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "rgba(0,0,0,0.5)",
+    backgroundColor: "rgba(0,0,0,0.6)",
     justifyContent: "center",
     alignItems: "center",
-  },
-  artistCover: {
-    width: 200,
-    height: 200,
-    borderRadius: 100,
-    alignSelf: "center",
-    marginTop: 20,
-    marginBottom: 24,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.5,
-    shadowRadius: 16,
-    elevation: 12,
-  },
-  artistInfo: {
-    paddingHorizontal: 24,
-    marginBottom: 24,
-    alignItems: "center",
+    zIndex: 10,
   },
   artistName: {
     fontSize: 36,
-    fontWeight: "bold",
+    fontWeight: "900",
     color: COLORS.primaryText,
-    marginBottom: 20,
-    textAlign: "center",
+    marginBottom: 12,
+    textShadowColor: "rgba(0, 0, 0, 0.8)",
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 8,
   },
-  statsContainer: {
+  statsRow: {
     flexDirection: "row",
-    justifyContent: "center",
-    gap: 40,
-    marginBottom: 16,
-  },
-  statItem: {
     alignItems: "center",
+    gap: 16,
   },
-  statNumber: {
-    fontSize: 24,
-    fontWeight: "bold",
+  statBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(255,255,255,0.2)",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    gap: 6,
+  },
+  statText: {
+    fontSize: 14,
+    fontWeight: "600",
     color: COLORS.primaryText,
   },
-  statLabel: {
-    fontSize: 13,
-    color: COLORS.secondaryText,
-    marginTop: 4,
+  contentContainer: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    marginTop: -24,
+    paddingTop: 24,
   },
-  artistDescription: {
+  bioSection: {
+    paddingHorizontal: 20,
+    marginBottom: 24,
+  },
+  bioTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: COLORS.primaryText,
+    marginBottom: 8,
+  },
+  bioText: {
     fontSize: 14,
     color: COLORS.secondaryText,
-    lineHeight: 20,
-    textAlign: "center",
+    lineHeight: 22,
+  },
+  sectionHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    marginBottom: 16,
+    marginTop: 8,
   },
   sectionTitle: {
-    fontSize: 22,
-    fontWeight: "bold",
+    fontSize: 20,
+    fontWeight: "700",
     color: COLORS.primaryText,
-    paddingHorizontal: 16,
-    marginTop: 24,
-    marginBottom: 16,
   },
-  songList: {
-    paddingHorizontal: 16,
+  viewAllButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
   },
-  songItem: {
+  viewAllText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: COLORS.accent,
+  },
+  songCard: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    backgroundColor: "rgba(255,255,255,0.05)",
+    marginHorizontal: 20,
+    marginBottom: 12,
+    padding: 12,
     borderRadius: 12,
-    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.1)",
+  },
+  selectedSongCard: {
+    backgroundColor: "rgba(29, 185, 84, 0.15)",
+    borderColor: COLORS.accent,
   },
   songCover: {
     width: 56,
@@ -117,6 +163,7 @@ const styles = StyleSheet.create({
   },
   songInfo: {
     flex: 1,
+    marginRight: 12,
   },
   songTitle: {
     fontSize: 16,
@@ -124,262 +171,323 @@ const styles = StyleSheet.create({
     color: COLORS.primaryText,
     marginBottom: 4,
   },
-  songViews: {
-    fontSize: 14,
+  songMeta: {
+    fontSize: 13,
     color: COLORS.secondaryText,
   },
   playButton: {
-    padding: 8,
-    marginRight: 8,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: COLORS.accent,
+    justifyContent: "center",
+    alignItems: "center",
   },
-  albumSection: {
-    paddingHorizontal: 16,
+  albumsContainer: {
+    paddingLeft: 20,
     marginBottom: 24,
   },
   albumCard: {
-    width: 140,
-    marginRight: 12,
+    width: 160,
+    marginRight: 16,
+    backgroundColor: "rgba(255,255,255,0.05)",
+    borderRadius: 12,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.1)",
   },
   albumImage: {
-    width: 140,
-    height: 140,
-    borderRadius: 12,
+    width: 144,
+    height: 144,
+    borderRadius: 8,
     marginBottom: 8,
   },
   albumTitle: {
     fontSize: 14,
     fontWeight: "600",
     color: COLORS.primaryText,
-    marginBottom: 2,
+    marginBottom: 4,
   },
-  albumArtist: {
+  albumYear: {
     fontSize: 12,
     color: COLORS.secondaryText,
   },
-  mvSection: {
-    paddingHorizontal: 16,
-    marginBottom: 40,
+  loadingContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingTop: 100,
   },
-  mvCard: {
-    width: 280,
-    marginRight: 12,
+  errorContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 24,
   },
-  mvImage: {
-    width: 280,
-    height: 160,
-    borderRadius: 12,
-    marginBottom: 8,
-  },
-  mvTitle: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: COLORS.primaryText,
-    marginBottom: 2,
-  },
-  mvArtist: {
-    fontSize: 12,
-    color: COLORS.secondaryText,
+  errorText: {
+    fontSize: 16,
+    color: COLORS.error,
+    textAlign: "center",
   },
 });
 
-// Dữ liệu giả cho demo
-const artistData: any = {
-  "1": {
-    id: "1",
-    name: "Suji Wong",
-    image: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400",
-    playlists: 22,
-    followers: "360 K",
-    following: 56,
-    description:
-      "It is a long established fact that a reader will be distracted by the readable content of a page when looking at its layout.",
-    songs: [
-      {
-        id: "1",
-        title: "Nice For What",
-        artist: "Suji Wong",
-        image:
-          "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?w=200",
-      },
-      {
-        id: "2",
-        title: "Where can I get some ?",
-        artist: "Suji Wong",
-        image:
-          "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=200",
-      },
-      {
-        id: "3",
-        title: "Why do we use it ?",
-        artist: "Suji Wong",
-        image:
-          "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=200",
-      },
-    ],
-    albums: [
-      {
-        id: "1",
-        title: "That XX",
-        artist: "Suji Wong",
-        image:
-          "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?w=200",
-      },
-      {
-        id: "2",
-        title: "Beef It",
-        artist: "Suji Wong",
-        image:
-          "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=200",
-      },
-      {
-        id: "3",
-        title: "Studio",
-        artist: "Suji Wong",
-        image:
-          "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=200",
-      },
-    ],
-    mvs: [
-      {
-        id: "1",
-        title: "Run Run Run",
-        artist: "Suji Wong",
-        image:
-          "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?w=400&h=200",
-      },
-      {
-        id: "2",
-        title: "Rulla and Reme",
-        artist: "Suji Wong",
-        image:
-          "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=400&h=200",
-      },
-    ],
-  },
-};
-
 const ArtistDetailScreen: React.FC = () => {
   const { id } = useLocalSearchParams();
+  const { artist, loading, error } = useFetchArtistDetail(id);
+  const audio = useAudio();
 
-  // Lấy dữ liệu artist theo id
-  const artist = artistData[id as string] || artistData["1"];
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+
+  // Start fade-in animation when component mounts
+  React.useEffect(() => {
+    if (artist) {
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 600,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [artist]);
+
+  // Parallax effect for header image
+  const headerTranslateY = scrollY.interpolate({
+    inputRange: [0, HEADER_HEIGHT],
+    outputRange: [0, -HEADER_HEIGHT * 0.5],
+    extrapolate: "clamp",
+  });
+
+  const headerScale = scrollY.interpolate({
+    inputRange: [-100, 0, HEADER_HEIGHT],
+    outputRange: [1.2, 1, 0.9],
+    extrapolate: "clamp",
+  });
+
+  const contentOpacity = scrollY.interpolate({
+    inputRange: [0, 100],
+    outputRange: [1, 0],
+    extrapolate: "clamp",
+  });
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={["top"]}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <LinearGradient
+          colors={["#1DB954", "#0d5c2f", "#0a3d1f", "#121212"]}
+          locations={[0, 0.15, 0.25, 0.4]}
+          style={styles.gradient}
+        >
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color={COLORS.accent} />
+          </View>
+        </LinearGradient>
+      </SafeAreaView>
+    );
+  }
+
+  if (error || !artist) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={["top"]}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <LinearGradient
+          colors={["#1DB954", "#0d5c2f", "#0a3d1f", "#121212"]}
+          locations={[0, 0.15, 0.25, 0.4]}
+          style={styles.gradient}
+        >
+          <View style={styles.errorContainer}>
+            <Text style={styles.errorText}>{error || "Artist not found"}</Text>
+            <TouchableOpacity
+              style={[styles.backButton, { marginTop: 20 }]}
+              onPress={() => router.back()}
+            >
+              <Text style={{ color: COLORS.primaryText }}>Go Back</Text>
+            </TouchableOpacity>
+          </View>
+        </LinearGradient>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <Stack.Screen options={{ headerShown: false }} />
 
-      <LinearGradient
-        colors={["#2F7C6E", "#1E5F52", "#134E41", "#121212"]}
-        locations={[0, 0.2, 0.4, 0.6]}
-        style={styles.gradient}
-      >
-        <ScrollView
+      <View style={styles.gradient}>
+        {/* Back Button - Fixed position */}
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={() => router.back()}
+        >
+          <Ionicons name="chevron-back" size={24} color={COLORS.primaryText} />
+        </TouchableOpacity>
+
+        <Animated.ScrollView
           style={styles.container}
           showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: 160 }}
+          onScroll={Animated.event(
+            [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+            { useNativeDriver: true }
+          )}
+          scrollEventThrottle={16}
         >
-          {/* Header */}
-          <View style={styles.header}>
-            <TouchableOpacity
-              style={styles.backButton}
-              onPress={() => router.back()}
+          {/* Header Image with Overlay and Parallax */}
+          <Animated.View
+            style={{
+              opacity: fadeAnim,
+              transform: [
+                { translateY: headerTranslateY },
+                { scale: headerScale },
+              ],
+            }}
+          >
+            <Image
+              source={{ uri: artist.image_url }}
+              style={styles.headerImage}
+              resizeMode="cover"
+            />
+            <LinearGradient
+              colors={["transparent", "rgba(0,0,0,0.3)", "rgba(18,18,18,0.95)"]}
+              style={styles.headerOverlay}
+            />
+
+            {/* Artist Info Overlay */}
+            <Animated.View
+              style={[styles.headerContent, { opacity: contentOpacity }]}
             >
-              <Ionicons
-                name="chevron-back"
-                size={24}
-                color={COLORS.primaryText}
-              />
-            </TouchableOpacity>
-          </View>
-
-          {/* Artist Cover */}
-          <Image source={{ uri: artist.image }} style={styles.artistCover} />
-
-          {/* Artist Info */}
-          <View style={styles.artistInfo}>
-            <Text style={styles.artistName}>{artist.name}</Text>
-
-            <View style={styles.statsContainer}>
-              <View style={styles.statItem}>
-                <Text style={styles.statNumber}>{artist.albums.length}</Text>
-                <Text style={styles.statLabel}>Albums</Text>
+              <Text style={styles.artistName}>{artist.name}</Text>
+              <View style={styles.statsRow}>
+                <View style={styles.statBadge}>
+                  <Ionicons
+                    name="disc-outline"
+                    size={16}
+                    color={COLORS.primaryText}
+                  />
+                  <Text style={styles.statText}>
+                    {artist.albums.length} Albums
+                  </Text>
+                </View>
+                <View style={styles.statBadge}>
+                  <Ionicons
+                    name="musical-notes-outline"
+                    size={16}
+                    color={COLORS.primaryText}
+                  />
+                  <Text style={styles.statText}>
+                    {artist.songs.length} Songs
+                  </Text>
+                </View>
               </View>
-              <View style={styles.statItem}>
-                <Text style={styles.statNumber}>{artist.songs.length}</Text>
-                <Text style={styles.statLabel}>Songs</Text>
+            </Animated.View>
+          </Animated.View>
+
+          {/* Content Container */}
+          <View style={styles.contentContainer}>
+            {/* Bio Section */}
+            {artist.bio && (
+              <View style={styles.bioSection}>
+                <Text style={styles.bioTitle}>About</Text>
+                <Text style={styles.bioText}>{artist.bio}</Text>
               </View>
+            )}
+
+            {/* Popular Songs Section */}
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Popular Songs</Text>
             </View>
 
-            <Text style={styles.artistDescription}>{artist.description}</Text>
-          </View>
-
-          {/* Songs Section */}
-          <Text style={styles.sectionTitle}>Song</Text>
-          <View style={styles.songList}>
-            {artist.songs.map((song: any) => (
-              <TouchableOpacity key={song.id} style={styles.songItem}>
-                <Image source={{ uri: song.image }} style={styles.songCover} />
+            {artist.songs.slice(0, 5).map((song, index) => (
+              <TouchableOpacity
+                key={song.song_id}
+                style={[
+                  styles.songCard,
+                  audio.currentSong?.song_id === song.song_id &&
+                    styles.selectedSongCard,
+                ]}
+                onPress={async () => {
+                  try {
+                    await audio.playSong(song, index, artist.songs);
+                  } catch (e) {
+                    console.error("Failed to play song from artist", e);
+                  }
+                }}
+              >
+                <Image
+                  source={{ uri: song.image_url }}
+                  style={styles.songCover}
+                />
                 <View style={styles.songInfo}>
                   <Text style={styles.songTitle} numberOfLines={1}>
                     {song.title}
                   </Text>
-                  <Text style={styles.songViews} numberOfLines={1}>
-                    {song.artist}
+                  <Text style={styles.songMeta} numberOfLines={1}>
+                    {song.artist.name} • {song.album.title}
                   </Text>
                 </View>
-                <TouchableOpacity style={styles.playButton}>
+                <TouchableOpacity
+                  style={styles.playButton}
+                  onPress={async (e) => {
+                    e.stopPropagation();
+                    try {
+                      await audio.playSong(song, index, artist.songs);
+                    } catch (e) {
+                      console.error("Failed to play song from artist", e);
+                    }
+                  }}
+                >
                   <Ionicons
-                    name="play-circle"
-                    size={32}
-                    color={COLORS.accent}
+                    name={
+                      audio.currentSong?.song_id === song.song_id
+                        ? "pause"
+                        : "play"
+                    }
+                    size={20}
+                    color={COLORS.background}
                   />
                 </TouchableOpacity>
               </TouchableOpacity>
             ))}
+
+            {/* Albums Section */}
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Albums</Text>
+            </View>
+
+            <FlatList
+              data={artist.albums}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.albumsContainer}
+              keyExtractor={(item) => item.album_id.toString()}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={styles.albumCard}
+                  onPress={() => router.push(`/albums/${item.album_id}` as any)}
+                >
+                  <Image
+                    source={{ uri: artist.image_url }}
+                    style={styles.albumImage}
+                  />
+                  <Text style={styles.albumTitle} numberOfLines={1}>
+                    {item.title}
+                  </Text>
+                  <Text style={styles.albumYear} numberOfLines={1}>
+                    {item.release_date
+                      ? new Date(item.release_date).getFullYear()
+                      : ""}
+                  </Text>
+                </TouchableOpacity>
+              )}
+            />
           </View>
+        </Animated.ScrollView>
 
-          {/* Albums Section */}
-          <Text style={styles.sectionTitle}>Album</Text>
-          <FlatList
-            data={artist.albums}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.albumSection}
-            keyExtractor={(item) => item.id}
-            renderItem={({ item }) => (
-              <TouchableOpacity style={styles.albumCard}>
-                <Image source={{ uri: item.image }} style={styles.albumImage} />
-                <Text style={styles.albumTitle} numberOfLines={1}>
-                  {item.title}
-                </Text>
-                <Text style={styles.albumArtist} numberOfLines={1}>
-                  {item.artist}
-                </Text>
-              </TouchableOpacity>
-            )}
-          />
-
-          {/* MV Section */}
-          <Text style={styles.sectionTitle}>MV</Text>
-          <FlatList
-            data={artist.mvs}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.mvSection}
-            keyExtractor={(item) => item.id}
-            renderItem={({ item }) => (
-              <TouchableOpacity style={styles.mvCard}>
-                <Image source={{ uri: item.image }} style={styles.mvImage} />
-                <Text style={styles.mvTitle} numberOfLines={1}>
-                  {item.title}
-                </Text>
-                <Text style={styles.mvArtist} numberOfLines={1}>
-                  {item.artist}
-                </Text>
-              </TouchableOpacity>
-            )}
-          />
-        </ScrollView>
-      </LinearGradient>
+        <View style={{ position: "absolute", bottom: 0, left: 0, right: 0 }}>
+          <NowPlayingBar />
+          <TabBar />
+        </View>
+      </View>
     </SafeAreaView>
   );
 };
