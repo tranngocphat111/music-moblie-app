@@ -435,4 +435,227 @@ router.post("/logout-all", authenticateToken, async (req, res) => {
   }
 });
 
+// ============ PLAYLIST ROUTES ============
+
+// Get all playlists for a user
+router.get("/:userId/playlists", async (req, res) => {
+  try {
+    const user = await User.findOne({ user_id: req.params.userId });
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+    res.json(user.playlists || []);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Get favorite songs for a user
+router.get("/:userId/favorites", async (req, res) => {
+  try {
+    const user = await User.findOne({ user_id: req.params.userId });
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+    res.json(user.favorite_songs || []);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Add song to favorites
+router.post("/:userId/favorites", async (req, res) => {
+  try {
+    const user = await User.findOne({ user_id: req.params.userId });
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    const { song_id, title, image_url, artist, duration, audio_url } = req.body;
+
+    // Check if song already in favorites
+    const exists = user.favorite_songs.some((s) => s.song_id === song_id);
+    if (exists) {
+      return res.status(400).json({ message: "Song already in favorites" });
+    }
+
+    user.favorite_songs.push({
+      song_id,
+      title,
+      image_url,
+      artist,
+      duration,
+      audio_url,
+    });
+
+    await user.save();
+    res.json(user.favorite_songs);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Remove song from favorites
+router.delete("/:userId/favorites/:songId", async (req, res) => {
+  try {
+    const user = await User.findOne({ user_id: req.params.userId });
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    user.favorite_songs = user.favorite_songs.filter(
+      (s) => s.song_id !== parseInt(req.params.songId)
+    );
+
+    await user.save();
+    res.json(user.favorite_songs);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Create new playlist
+router.post("/:userId/playlists", async (req, res) => {
+  try {
+    const user = await User.findOne({ user_id: req.params.userId });
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    const newPlaylistId =
+      user.playlists.length > 0
+        ? Math.max(...user.playlists.map((p) => p.playlist_id)) + 1
+        : 1;
+
+    const newPlaylist = {
+      playlist_id: newPlaylistId,
+      name: req.body.name,
+      description: req.body.description || "",
+      image_url: req.body.image_url || "https://via.placeholder.com/300",
+      created_at: new Date(),
+      songs: req.body.songs || [],
+    };
+
+    user.playlists.push(newPlaylist);
+    await user.save();
+
+    res.status(201).json(newPlaylist);
+  } catch (err) {
+    res.status(400).json({ message: err.message });
+  }
+});
+
+// Add song to playlist
+router.post("/:userId/playlists/:playlistId/songs", async (req, res) => {
+  try {
+    const user = await User.findOne({ user_id: req.params.userId });
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    const playlist = user.playlists.find(
+      (p) => p.playlist_id === parseInt(req.params.playlistId)
+    );
+
+    if (!playlist) {
+      return res.status(404).json({ message: "Playlist not found" });
+    }
+
+    const { song_id, title, image_url, artist, duration, audio_url } = req.body;
+
+    // Check if song already in playlist
+    const exists = playlist.songs.some((s) => s.song_id === song_id);
+    if (exists) {
+      return res.status(400).json({ message: "Song already in playlist" });
+    }
+
+    playlist.songs.push({
+      song_id,
+      title,
+      image_url,
+      artist,
+      duration,
+      audio_url,
+    });
+
+    await user.save();
+    res.json(playlist);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Remove song from playlist
+router.delete("/:userId/playlists/:playlistId/songs/:songId", async (req, res) => {
+  try {
+    const user = await User.findOne({ user_id: req.params.userId });
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    const playlist = user.playlists.find(
+      (p) => p.playlist_id === parseInt(req.params.playlistId)
+    );
+
+    if (!playlist) {
+      return res.status(404).json({ message: "Playlist not found" });
+    }
+
+    playlist.songs = playlist.songs.filter(
+      (s) => s.song_id !== parseInt(req.params.songId)
+    );
+
+    await user.save();
+    res.json(playlist);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Delete playlist
+router.delete("/:userId/playlists/:playlistId", async (req, res) => {
+  try {
+    const user = await User.findOne({ user_id: req.params.userId });
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    user.playlists = user.playlists.filter(
+      (p) => p.playlist_id !== parseInt(req.params.playlistId)
+    );
+
+    await user.save();
+    res.json({ message: "Playlist deleted" });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Update playlist
+router.patch("/:userId/playlists/:playlistId", async (req, res) => {
+  try {
+    const user = await User.findOne({ user_id: req.params.userId });
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    const playlist = user.playlists.find(
+      (p) => p.playlist_id === parseInt(req.params.playlistId)
+    );
+
+    if (!playlist) {
+      return res.status(404).json({ message: "Playlist not found" });
+    }
+
+    if (req.body.name) playlist.name = req.body.name;
+    if (req.body.description) playlist.description = req.body.description;
+    if (req.body.image_url) playlist.image_url = req.body.image_url;
+
+    await user.save();
+    res.json(playlist);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 module.exports = router;
