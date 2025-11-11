@@ -162,6 +162,7 @@ router.post("/sign-in", async (req, res) => {
       refreshToken: refreshToken,
       user: {
         _id: user._id,
+        user_id: user.user_id,
         username: user.username,
         email: user.email,
       },
@@ -444,10 +445,10 @@ router.post("/logout-all", authenticateToken, async (req, res) => {
 
 // ============ PLAYLIST ROUTES ============
 
-// Get all playlists for a user
-router.get("/:userId/playlists", async (req, res) => {
+// Get all playlists for a user (by email)
+router.get("/:userEmail/playlists", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await User.findOne({ email: req.params.userEmail });
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -457,10 +458,10 @@ router.get("/:userId/playlists", async (req, res) => {
   }
 });
 
-// Get favorite songs for a user
-router.get("/:userId/favorites", async (req, res) => {
+// Get favorite songs for a user (by email)
+router.get("/:userEmail/favorites", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await User.findOne({ email: req.params.userEmail });
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -470,10 +471,10 @@ router.get("/:userId/favorites", async (req, res) => {
   }
 });
 
-// Add song to favorites
-router.post("/:userId/favorites", async (req, res) => {
+// Add song to favorites (by email)
+router.post("/:userEmail/favorites", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await User.findOne({ email: req.params.userEmail });
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -502,10 +503,10 @@ router.post("/:userId/favorites", async (req, res) => {
   }
 });
 
-// Remove song from favorites
-router.delete("/:userId/favorites/:songId", async (req, res) => {
+// Remove song from favorites (by email)
+router.delete("/:userEmail/favorites/:songId", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await User.findOne({ email: req.params.userEmail });
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -521,10 +522,10 @@ router.delete("/:userId/favorites/:songId", async (req, res) => {
   }
 });
 
-// Create new playlist
-router.post("/:userId/playlists", async (req, res) => {
+// Create new playlist (by email)
+router.post("/:userEmail/playlists", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await User.findOne({ email: req.params.userEmail });
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -552,10 +553,10 @@ router.post("/:userId/playlists", async (req, res) => {
   }
 });
 
-// Add song to playlist
-router.post("/:userId/playlists/:playlistId/songs", async (req, res) => {
+// Add song to playlist (by email)
+router.post("/:userEmail/playlists/:playlistId/songs", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await User.findOne({ email: req.params.userEmail });
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -592,10 +593,10 @@ router.post("/:userId/playlists/:playlistId/songs", async (req, res) => {
   }
 });
 
-// Remove song from playlist
-router.delete("/:userId/playlists/:playlistId/songs/:songId", async (req, res) => {
+// Remove song from playlist (by email)
+router.delete("/:userEmail/playlists/:playlistId/songs/:songId", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await User.findOne({ email: req.params.userEmail });
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -619,10 +620,10 @@ router.delete("/:userId/playlists/:playlistId/songs/:songId", async (req, res) =
   }
 });
 
-// Delete playlist
-router.delete("/:userId/playlists/:playlistId", async (req, res) => {
+// Delete playlist (by email)
+router.delete("/:userEmail/playlists/:playlistId", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await User.findOne({ email: req.params.userEmail });
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -638,10 +639,10 @@ router.delete("/:userId/playlists/:playlistId", async (req, res) => {
   }
 });
 
-// Update playlist
-router.patch("/:userId/playlists/:playlistId", async (req, res) => {
+// Update playlist (by email)
+router.patch("/:userEmail/playlists/:playlistId", async (req, res) => {
   try {
-    const user = await User.findOne({ user_id: req.params.userId });
+    const user = await User.findOne({ email: req.params.userEmail });
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
