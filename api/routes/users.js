@@ -9,7 +9,7 @@ const {
   sendResetPasswordEmail,
   sendWelcomeEmail,
   sendPasswordChangedEmail,
-} = require("../services/resendService");
+} = require("../services/sendgridService");
 const JWT_SECRET = process.env.JWT_SECRET;
 const REFRESH_TOKEN_SECRET =
   process.env.REFRESH_TOKEN_SECRET || JWT_SECRET + "_refresh";
