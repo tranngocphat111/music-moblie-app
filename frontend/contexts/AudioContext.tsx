@@ -9,21 +9,29 @@ import React, {
   useState,
 } from "react";
 
+type RepeatMode = "off" | "all" | "one";
+
 type AudioContextType = {
   currentSong: Song | null;
   currentIndex: number | null;
   isPlaying: boolean;
   playlist: Song[];
+  queue: Song[];
   positionMillis: number;
   durationMillis: number;
   currentLyricIndex: number;
   isSeeking: boolean;
+  repeatMode: RepeatMode;
+  isShuffleOn: boolean;
   playSong: (song: Song, index: number, playlist?: Song[]) => Promise<void>;
   togglePlayPause: () => Promise<void>;
   playNext: () => Promise<void>;
   playPrevious: () => Promise<void>;
   seekTo: (millis: number) => Promise<void>;
   stopPlayback: () => Promise<void>;
+  toggleRepeat: () => void;
+  toggleShuffle: () => void;
+  jumpToQueueItem: (index: number) => Promise<void>;
   sound: Audio.Sound | null;
 };
 
@@ -42,11 +50,48 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
   const [currentIndex, setCurrentIndex] = useState<number | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playlist, setPlaylist] = useState<Song[]>([]);
+  const [queue, setQueue] = useState<Song[]>([]);
   const [positionMillis, setPositionMillis] = useState(0);
   const [durationMillis, setDurationMillis] = useState(0);
   const [currentLyricIndex, setCurrentLyricIndex] = useState(-1);
   const [isSeeking, setIsSeeking] = useState(false);
+  const [repeatMode, setRepeatMode] = useState<RepeatMode>("off");
+  const [isShuffleOn, setIsShuffleOn] = useState(false);
   const soundRef = useRef<Audio.Sound | null>(null);
+  const originalPlaylistRef = useRef<Song[]>([]);
+  
+  // Refs to avoid closure issues in playback callback
+  const repeatModeRef = useRef<RepeatMode>(repeatMode);
+  const currentIndexRef = useRef<number | null>(currentIndex);
+  const queueRef = useRef<Song[]>(queue);
+  const playlistRef = useRef<Song[]>(playlist);
+  const currentSongRef = useRef<Song | null>(currentSong);
+  const isShuffleOnRef = useRef<boolean>(isShuffleOn);
+
+  // Update refs when state changes
+  useEffect(() => {
+    repeatModeRef.current = repeatMode;
+  }, [repeatMode]);
+
+  useEffect(() => {
+    currentIndexRef.current = currentIndex;
+  }, [currentIndex]);
+
+  useEffect(() => {
+    queueRef.current = queue;
+  }, [queue]);
+
+  useEffect(() => {
+    playlistRef.current = playlist;
+  }, [playlist]);
+
+  useEffect(() => {
+    currentSongRef.current = currentSong;
+  }, [currentSong]);
+
+  useEffect(() => {
+    isShuffleOnRef.current = isShuffleOn;
+  }, [isShuffleOn]);
 
   useEffect(() => {
     return () => {
@@ -116,7 +161,11 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       if (currentSong?.song_id === song.song_id && isPlaying) {
         setCurrentSong(song);
         setCurrentIndex(index);
-        if (playlistParam) setPlaylist(playlistParam);
+        if (playlistParam) {
+          setPlaylist(playlistParam);
+          // Create queue when playlist is provided
+          createQueue(song, playlistParam);
+        }
         return;
       }
 
@@ -167,11 +216,45 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       setIsPlaying(true);
       setPositionMillis(0);
       setCurrentLyricIndex(-1);
-      if (playlistParam) setPlaylist(playlistParam);
+      
+      if (playlistParam) {
+        setPlaylist(playlistParam);
+        // Create queue when new playlist is provided
+        createQueue(song, playlistParam);
+      }
     } catch (err) {
       console.error("playSong error", err);
       await stopPlayback();
     }
+  };
+
+  // Helper function to create queue
+  const createQueue = (currentSong: Song, sourcePlaylist: Song[]) => {
+    let newQueue: Song[] = [];
+    
+    if (isShuffleOn) {
+      // Shuffle mode: randomize but keep current song first, limit to 10 songs total
+      const otherSongs = sourcePlaylist.filter(s => s.song_id !== currentSong.song_id);
+      const shuffled = [...otherSongs].sort(() => Math.random() - 0.5);
+      // Take only 9 more songs (1 current + 9 random = 10 total)
+      newQueue = [currentSong, ...shuffled.slice(0, 9)];
+    } else {
+      // Normal mode: keep original order, limit to 10 songs
+      const currentIdx = sourcePlaylist.findIndex(s => s.song_id === currentSong.song_id);
+      if (currentIdx !== -1) {
+        const remaining = sourcePlaylist.slice(currentIdx);
+        const fromStart = sourcePlaylist.slice(0, currentIdx);
+        const combined = [...remaining, ...fromStart];
+        // Take only first 10 songs
+        newQueue = combined.slice(0, 10);
+      } else {
+        newQueue = sourcePlaylist.slice(0, 10);
+      }
+    }
+    
+    setQueue(newQueue);
+    // Update current index to 0 since current song is now first in queue
+    setCurrentIndex(0);
   };
 
   const togglePlayPause = async () => {
@@ -194,19 +277,150 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const playNext = async () => {
-    if (currentIndex == null) return;
-    const next = currentIndex + 1;
-    if (next >= playlist.length) return;
-    const song = playlist[next];
-    await playSong(song, next, playlist);
+    const currentIdx = currentIndexRef.current;
+    const currentQueue = queueRef.current;
+    const currentRepeatMode = repeatModeRef.current;
+    const currentPlaylist = playlistRef.current;
+    const song = currentSongRef.current;
+    const shuffleOn = isShuffleOnRef.current;
+    
+    console.log("playNext called:", { 
+      currentIdx, 
+      queueLength: currentQueue.length, 
+      repeatMode: currentRepeatMode,
+      shuffleOn 
+    });
+    
+    if (currentIdx == null || currentQueue.length === 0) {
+      console.log("playNext: No queue or currentIndex");
+      return;
+    }
+    
+    // Repeat ONE - replay the same song indefinitely
+    if (currentRepeatMode === "one") {
+      if (song && soundRef.current) {
+        console.log("Repeat ONE: Restarting song");
+        // Seek to beginning instead of reloading
+        await soundRef.current.setPositionAsync(0);
+        setPositionMillis(0);
+        setCurrentLyricIndex(-1);
+      }
+      return;
+    }
+    
+    let nextIndex: number;
+    
+    if (shuffleOn) {
+      // Shuffle ON: Pick random song from queue (excluding current song)
+      const availableIndices = currentQueue
+        .map((_, idx) => idx)
+        .filter(idx => idx !== currentIdx);
+      
+      if (availableIndices.length > 0) {
+        nextIndex = availableIndices[Math.floor(Math.random() * availableIndices.length)];
+        console.log(`Shuffle ON: Random next index ${nextIndex}`);
+      } else {
+        // Only one song in queue, go to first
+        nextIndex = 0;
+      }
+    } else {
+      // Shuffle OFF: Sequential play
+      nextIndex = currentIdx + 1;
+    }
+    
+    // Check if reached end of queue (only for sequential mode)
+    if (!shuffleOn && nextIndex >= currentQueue.length) {
+      if (currentRepeatMode === "all") {
+        // Repeat ALL - go back to first song in queue
+        console.log("Repeat ALL: Going back to first song");
+        const firstSong = currentQueue[0];
+        await loadAndPlaySong(firstSong, 0);
+      } else {
+        // Repeat OFF - create new random queue (10 songs) from playlist
+        console.log("Repeat OFF: Creating new random queue");
+        if (currentPlaylist.length > 0) {
+          const shuffled = [...currentPlaylist].sort(() => Math.random() - 0.5);
+          const newQueue = shuffled.slice(0, 10); // Only take 10 songs
+          setQueue(newQueue);
+          const newSong = newQueue[0];
+          await loadAndPlaySong(newSong, 0);
+        }
+      }
+    } else {
+      // Play next song in queue
+      console.log(`Playing next song at index ${nextIndex}`);
+      const nextSong = currentQueue[nextIndex];
+      await loadAndPlaySong(nextSong, nextIndex);
+    }
+  };
+
+  // Helper function to load and play song without recreating queue
+  const loadAndPlaySong = async (song: Song, index: number) => {
+    try {
+      await ensureAudioMode();
+      
+      // Stop and unload previous song
+      if (soundRef.current) {
+        await soundRef.current.stopAsync();
+        await soundRef.current.unloadAsync();
+        soundRef.current = null;
+      }
+
+      const { sound } = await Audio.Sound.createAsync(
+        { uri: song.audio_url },
+        { shouldPlay: true, progressUpdateIntervalMillis: 100 }
+      );
+
+      soundRef.current = sound;
+      sound.setOnPlaybackStatusUpdate((status: AVPlaybackStatus) => {
+        if (!status.isLoaded) return;
+
+        const playbackStatus = status as AVPlaybackStatusSuccess;
+
+        if (playbackStatus.didJustFinish) {
+          console.log("Song finished, calling playNext");
+          playNext();
+          return;
+        }
+
+        if (!isSeeking) {
+          setPositionMillis(playbackStatus.positionMillis);
+          setDurationMillis(playbackStatus.durationMillis ?? 0);
+          setIsPlaying(playbackStatus.isPlaying);
+
+          // Update lyrics if available
+          if (song.lyric) {
+            const timeInSeconds = playbackStatus.positionMillis / 1000;
+            const newIndex = song.lyric.findIndex((lyric, i) => {
+              const nextLyric = song.lyric[i + 1];
+              return (
+                lyric.time <= timeInSeconds &&
+                (!nextLyric || nextLyric.time > timeInSeconds)
+              );
+            });
+            if (newIndex !== -1 && newIndex !== currentLyricIndex) {
+              setCurrentLyricIndex(newIndex);
+            }
+          }
+        }
+      });
+
+      setCurrentSong(song);
+      setCurrentIndex(index);
+      setIsPlaying(true);
+      setPositionMillis(0);
+      setCurrentLyricIndex(-1);
+    } catch (err) {
+      console.error("loadAndPlaySong error", err);
+    }
   };
 
   const playPrevious = async () => {
-    if (currentIndex == null) return;
-    const prev = currentIndex - 1;
-    if (prev < 0) return;
-    const song = playlist[prev];
-    await playSong(song, prev, playlist);
+    if (currentIndex == null || queue.length === 0) return;
+    const prevIndex = currentIndex - 1;
+    if (prevIndex < 0) return;
+    const song = queue[prevIndex];
+    await loadAndPlaySong(song, prevIndex);
   };
 
   const stopPlayback = async () => {
@@ -237,21 +451,47 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
+  const toggleRepeat = () => {
+    setRepeatMode((prev) => {
+      if (prev === "off") return "all";
+      if (prev === "all") return "one";
+      return "off";
+    });
+  };
+
+  const toggleShuffle = () => {
+    // Toggle shuffle mode - does NOT recreate queue
+    // Only affects how next song is selected from existing queue
+    setIsShuffleOn((prev) => !prev);
+  };
+
+  const jumpToQueueItem = async (index: number) => {
+    if (index < 0 || index >= queue.length) return;
+    const song = queue[index];
+    await loadAndPlaySong(song, index);
+  };
+
   const value: AudioContextType = {
     currentSong,
     currentIndex,
     isPlaying,
     playlist,
+    queue,
     positionMillis,
     durationMillis,
     currentLyricIndex,
     isSeeking,
+    repeatMode,
+    isShuffleOn,
     playSong,
     togglePlayPause,
     playNext,
     playPrevious,
     seekTo,
     stopPlayback,
+    toggleRepeat,
+    toggleShuffle,
+    jumpToQueueItem,
     sound: soundRef.current,
   };
 

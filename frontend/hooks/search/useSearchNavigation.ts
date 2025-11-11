@@ -12,7 +12,7 @@ export const useSearchNavigation = () => {
   }, []);
 
   const handleCancel = useCallback(() => {
-    router.push("/home/home-screen");
+    router.back();
   }, []);
 
   return {

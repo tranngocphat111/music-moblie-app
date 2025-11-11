@@ -7,14 +7,21 @@ interface PlayerControlsProps {
   isPlaying: boolean;
   positionMillis: number;
   durationMillis: number;
+  repeatMode: "off" | "all" | "one";
+  isShuffleOn: boolean;
   onSeekStart: () => void;
   onSeekComplete: (value: number) => void;
   onPlayPausePress: () => void;
   onNext: () => void;
   onPrevious: () => void;
+  onToggleRepeat: () => void;
+  onToggleShuffle: () => void;
 }
 
 const formatTime = (millis: number) => {
+  if (!millis || isNaN(millis) || millis < 0) {
+    return "0:00";
+  }
   const totalSeconds = Math.floor(millis / 1000);
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
@@ -25,12 +32,25 @@ export function PlayerControls({
   isPlaying,
   positionMillis,
   durationMillis,
+  repeatMode,
+  isShuffleOn,
   onSeekStart,
   onSeekComplete,
   onPlayPausePress,
   onNext,
   onPrevious,
+  onToggleRepeat,
+  onToggleShuffle,
 }: PlayerControlsProps) {
+  // Function to get repeat icon name
+  const getRepeatIcon = () => {
+    if (repeatMode === "one") return "repeat-once";
+    return "repeat";
+  };
+
+  // Function to get color for icons
+  const getIconColor = (isActive: boolean) => (isActive ? "#1DB954" : "#b3b3b3");
+
   return (
     <View style={styles.controlsWrapper}>
       <View style={styles.sliderContainer}>
@@ -38,9 +58,9 @@ export function PlayerControls({
 
         <Slider
           style={styles.slider}
-          value={positionMillis}
+          value={positionMillis || 0}
           minimumValue={0}
-          maximumValue={durationMillis}
+          maximumValue={durationMillis || 100}
           minimumTrackTintColor="#1DB954"
           maximumTrackTintColor="#555"
           thumbTintColor="#1DB954"
@@ -52,8 +72,12 @@ export function PlayerControls({
       </View>
 
       <View style={styles.controlsContainer}>
-        <TouchableOpacity style={styles.iconButton}>
-          <MaterialCommunityIcons name="shuffle" size={24} color="#b3b3b3" />
+        <TouchableOpacity style={styles.iconButton} onPress={onToggleShuffle}>
+          <MaterialCommunityIcons 
+            name="shuffle" 
+            size={24} 
+            color={getIconColor(isShuffleOn)} 
+          />
         </TouchableOpacity>
 
         <TouchableOpacity onPress={onPrevious} style={styles.iconButton}>
@@ -73,8 +97,12 @@ export function PlayerControls({
           <Ionicons name="play-skip-forward" size={28} color="white" />
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.iconButton}>
-          <MaterialCommunityIcons name="repeat" size={24} color="#b3b3b3" />
+        <TouchableOpacity style={styles.iconButton} onPress={onToggleRepeat}>
+          <MaterialCommunityIcons 
+            name={getRepeatIcon()} 
+            size={24} 
+            color={getIconColor(repeatMode !== "off")} 
+          />
         </TouchableOpacity>
       </View>
     </View>
