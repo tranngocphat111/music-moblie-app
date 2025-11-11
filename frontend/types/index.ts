@@ -13,7 +13,6 @@ export type LyricLine = {
   text: string;
 };
 
-
 // Kiểu dữ liệu cho Artist (từ API)
 export interface ApiArtistInfo {
   artist_id: number;
@@ -25,6 +24,7 @@ export interface ApiAlbumInfo {
   album_id: number;
   title: string;
   release_date: string;
+  description?: string;
 }
 
 // Kiểu dữ liệu cho Song (từ API)
@@ -44,7 +44,6 @@ export interface Song {
 export interface SectionHeaderProps {
   title: string;
 }
-
 
 export interface RecentlyMusicProps {
   songs: Song[];
