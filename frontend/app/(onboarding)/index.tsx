@@ -23,7 +23,7 @@ export default function OnboardingScreen() {
       try {
         const value = await AsyncStorage.getItem(ONBOARDING_KEY);
         if (value === "true") {
-          router.replace("/sign-in");
+          router.replace("/home/home-screen");
         } else {
           setHasSeenOnboarding(false);
         }
@@ -39,10 +39,10 @@ export default function OnboardingScreen() {
   const handleGetStarted = async () => {
     try {
       await AsyncStorage.setItem(ONBOARDING_KEY, "true");
-      router.replace("/sign-in");
+      router.replace("/home/home-screen");
     } catch (err) {
       console.error("Lỗi lưu AsyncStorage:", err);
-      router.replace("/sign-in");
+      router.replace("/home/home-screen");
     }
   };
 
