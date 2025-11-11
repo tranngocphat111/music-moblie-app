@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -6,9 +6,12 @@ import {
   TouchableOpacity,
   StyleSheet,
   Pressable,
+  Alert,
+  Animated,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { AddToPlaylistModal } from "../playlist/AddToPlaylistModal";
+import { API_URL } from "@/constants/Api";
 import type { Song } from "@/types";
 
 interface SongOptionsMenuProps {
@@ -29,10 +32,74 @@ export const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
   onPlayNext,
 }) => {
   const [showPlaylistModal, setShowPlaylistModal] = useState(false);
+  const slideAnim = useRef(new Animated.Value(300)).current;
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (visible) {
+      // Animate in
+      Animated.parallel([
+        Animated.timing(fadeAnim, {
+          toValue: 1,
+          duration: 150,
+          useNativeDriver: true,
+        }),
+        Animated.timing(slideAnim, {
+          toValue: 0,
+          duration: 120,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    } else {
+      // Animate out
+      Animated.parallel([
+        Animated.timing(fadeAnim, {
+          toValue: 0,
+          duration: 120,
+          useNativeDriver: true,
+        }),
+        Animated.timing(slideAnim, {
+          toValue: 300,
+          duration: 120,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }
+  }, [visible]);
 
   const handleAddToPlaylist = () => {
     onClose();
     setShowPlaylistModal(true);
+  };
+
+  const handleAddToFavorites = async () => {
+    try {
+      const songData = {
+        song_id: song.song_id,
+        title: song.title,
+        image_url: song.image_url,
+        artist: song.artist.name,
+        duration: song.duration,
+        audio_url: song.audio_url,
+      };
+
+      const response = await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/favorites`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(songData),
+      });
+
+      if (response.ok) {
+        Alert.alert("Success", "Added to favorites!");
+        onClose();
+      } else {
+        const error = await response.json();
+        Alert.alert("Error", error.message || "Failed to add to favorites");
+      }
+    } catch (error) {
+      console.error("Error adding to favorites:", error);
+      Alert.alert("Error", "Failed to add to favorites");
+    }
   };
 
   return (
@@ -40,11 +107,17 @@ export const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
       <Modal
         visible={visible}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={onClose}
       >
-        <Pressable style={styles.overlay} onPress={onClose}>
-          <View style={styles.menuContainer}>
+        <Animated.View style={[styles.overlay, { opacity: fadeAnim }]}>
+          <Pressable style={styles.overlayPressable} onPress={onClose} />
+          <Animated.View 
+            style={[
+              styles.menuContainer,
+              { transform: [{ translateY: slideAnim }] }
+            ]}
+          >
             {/* Song Info */}
             <View style={styles.songInfo}>
               <Text style={styles.songTitle} numberOfLines={1}>
@@ -85,6 +158,14 @@ export const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
 
               <TouchableOpacity
                 style={styles.menuOption}
+                onPress={handleAddToFavorites}
+              >
+                <Ionicons name="heart-outline" size={24} color="#fff" />
+                <Text style={styles.menuOptionText}>Add to Favorites</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.menuOption}
                 onPress={handleAddToPlaylist}
               >
                 <Ionicons name="add-circle-outline" size={24} color="#fff" />
@@ -96,13 +177,8 @@ export const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
                 <Text style={styles.menuOptionText}>Share</Text>
               </TouchableOpacity>
             </View>
-
-            {/* Cancel Button */}
-            <TouchableOpacity style={styles.cancelButton} onPress={onClose}>
-              <Text style={styles.cancelButtonText}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
-        </Pressable>
+          </Animated.View>
+        </Animated.View>
       </Modal>
 
       {/* Playlist Modal */}
@@ -121,6 +197,13 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "rgba(0, 0, 0, 0.8)",
     justifyContent: "flex-end",
+  },
+  overlayPressable: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   menuContainer: {
     backgroundColor: "#282828",
@@ -156,18 +239,5 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: "#fff",
     marginLeft: 16,
-  },
-  cancelButton: {
-    marginTop: 8,
-    marginHorizontal: 20,
-    paddingVertical: 14,
-    backgroundColor: "#404040",
-    borderRadius: 8,
-    alignItems: "center",
-  },
-  cancelButtonText: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: "#fff",
   },
 });
