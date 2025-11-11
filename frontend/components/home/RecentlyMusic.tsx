@@ -73,9 +73,9 @@ const RecentlyMusic: React.FC = () => {
     e.stopPropagation();
     console.log("Options pressed for song:", song.title);
     console.log("User:", user);
-    console.log("User ID:", user?.user_id);
+    console.log("User email:", user?.email);
     
-    if (!user || !user.user_id) {
+    if (!user || !user.email) {
       Alert.alert("Login Required", "Please login to use playlist features");
       return;
     }
