@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { View, StyleSheet, Alert } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
 import { forgotPassword, resetPassword } from "@/services/authService";
 
 // Import các component con
@@ -68,26 +69,34 @@ export default function ForgotPasswordScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        <ForgotPasswordHeader onBackPress={() => router.back()} />
+    <LinearGradient
+      colors={["#1DB954", "#0d5c2f", "#0a3d1f", "#121212"]}
+      locations={[0, 0.3, 0.6, 1]}
+      style={styles.gradient}
+    >
+      <SafeAreaView style={styles.container}>
+        <View style={styles.content}>
+          <ForgotPasswordHeader onBackPress={() => router.back()} />
 
-        {step === "email" && (
-          <EmailStep onSubmit={handleSendLink} isLoading={isLoading} />
-        )}
+          {step === "email" && (
+            <EmailStep onSubmit={handleSendLink} isLoading={isLoading} />
+          )}
 
-        {step === "reset" && (
-          <ResetStep onSubmit={handleChangePassword} isLoading={isLoading} />
-        )}
-      </View>
-    </SafeAreaView>
+          {step === "reset" && (
+            <ResetStep onSubmit={handleChangePassword} isLoading={isLoading} />
+          )}
+        </View>
+      </SafeAreaView>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
+  gradient: {
+    flex: 1,
+  },
   container: {
     flex: 1,
-    backgroundColor: "#191A1E",
   },
   content: {
     flex: 1,
