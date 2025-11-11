@@ -56,8 +56,11 @@ router.get("/:id", async (req, res) => {
 // routes/users.js
 router.post("/sign-up", async (req, res) => {
   try {
+    // Normalize email
+    const normalizedEmail = req.body.email.trim().toLowerCase();
+
     // 1. Kiểm tra email trùng
-    const existingUser = await User.findOne({ email: req.body.email });
+    const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
       return res.status(400).json({ message: "Email đã được sử dụng." });
     }
@@ -66,7 +69,7 @@ router.post("/sign-up", async (req, res) => {
 
     const user = new User({
       username: req.body.username,
-      email: req.body.email,
+      email: normalizedEmail,
       password: hashedPassword,
       created_at: new Date(),
     });
@@ -112,7 +115,10 @@ router.post("/sign-up", async (req, res) => {
 });
 router.post("/sign-in", async (req, res) => {
   try {
-    const user = await User.findOne({ email: req.body.email });
+    // Normalize email
+    const normalizedEmail = req.body.email.trim().toLowerCase();
+
+    const user = await User.findOne({ email: normalizedEmail });
     if (!user)
       return res
         .status(400)
@@ -250,39 +256,40 @@ router.post("/forgot-password", async (req, res) => {
       return res.status(400).json({ message: "Email là bắt buộc" });
     }
 
-    const user = await User.findOne({ email });
+    // Normalize email: trim and lowercase
+    const normalizedEmail = email.trim().toLowerCase();
+    console.log("🔍 Searching for email:", normalizedEmail);
+
+    const user = await User.findOne({ email: normalizedEmail });
     if (!user) {
-      // Don't reveal if email exists for security
-      return res.json({
-        message: "Nếu email tồn tại, link reset password đã được gửi",
+      console.log(`Forgot password attempt for non-existent email: ${email}`);
+      return res.status(404).json({
+        message: "Email không tồn tại trong hệ thống",
       });
     }
 
-    // Generate reset token (valid for 1 hour)
     const resetToken = jwt.sign(
       { _id: user._id, email: user.email },
       process.env.JWT_SECRET,
       { expiresIn: "1h" }
     );
 
-    // Send email with reset link
     try {
       await sendResetPasswordEmail(user.email, resetToken, user.username);
 
       res.json({
         message: "Link reset password đã được gửi đến email của bạn",
-        // Only return token in development mode
-        ...(process.env.NODE_ENV === "development" && { resetToken }),
+        resetToken: resetToken,
       });
     } catch (emailError) {
       console.error("Email service error:", emailError);
-      // Still return success but log error
       res.json({
         message: "Link reset password đã được gửi đến email của bạn",
-        resetToken: resetToken, // Fallback for development
+        resetToken: resetToken,
       });
     }
   } catch (err) {
+    console.error("Forgot password error:", err);
     res.status(500).json({ message: err.message });
   }
 });

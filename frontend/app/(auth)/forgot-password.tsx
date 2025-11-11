@@ -20,18 +20,26 @@ export default function ForgotPasswordScreen() {
   const handleSendLink = async (email: string) => {
     try {
       setIsLoading(true);
+      console.log("🔍 Email được gửi đến API:", email);
       const response = await forgotPassword(email);
+      console.log("✅ Response từ API:", response);
 
-      Alert.alert("Thành công", response.message);
-
-      // In development, server returns token
-      // In production, user will receive email with link
       if (response.resetToken) {
         setResetToken(response.resetToken);
+        Alert.alert(
+          "Thành công",
+          "Token đã được tạo. Bạn có thể đặt lại mật khẩu ngay.",
+          [{ text: "Tiếp tục", onPress: () => setStep("reset") }]
+        );
+      } else {
+        Alert.alert(
+          "Đã gửi email",
+          response.message ||
+            "Vui lòng kiểm tra email để lấy link reset password"
+        );
       }
-
-      setStep("reset");
     } catch (error: any) {
+      console.error("Forgot password error:", error);
       Alert.alert("Lỗi", error.message || "Không thể gửi email reset");
     } finally {
       setIsLoading(false);
@@ -50,7 +58,7 @@ export default function ForgotPasswordScreen() {
       const response = await resetPassword(resetToken, password);
 
       Alert.alert("Thành công", response.message, [
-        { text: "OK", onPress: () => router.replace("/(auth)/login") },
+        { text: "OK", onPress: () => router.replace("/(auth)/sign-in") },
       ]);
     } catch (error: any) {
       Alert.alert("Lỗi", error.message || "Không thể đặt lại mật khẩu");
