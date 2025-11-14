@@ -15,6 +15,7 @@ import { useRouter } from "expo-router";
 
 // Import các component con
 import SignUpForm from "../../components/auth/SignUpForm";
+import SocialAuth from "../../components/auth/SocialAuth";
 import AuthFooter from "../../components/auth/AuthFooter";
 
 const { width, height } = Dimensions.get("window");
@@ -50,7 +51,7 @@ export default function SignUpScreen() {
     <View style={styles.container}>
       {/* Animated Background */}
       <LinearGradient
-        colors={["#0f0c29", "#302b63", "#24243e"]}
+        colors={["#0a0a0a", "#1a1a2e", "#16213e"]}
         style={styles.background}
       >
         {/* Floating circles for decoration */}
@@ -99,6 +100,7 @@ export default function SignUpScreen() {
                 <View style={styles.glassCard}>
                   <View style={styles.cardInner}>
                     <SignUpForm />
+                    <SocialAuth />
                   </View>
                 </View>
               </View>

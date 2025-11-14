@@ -145,9 +145,9 @@ export default function ForgotPasswordScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Animated Background */}
+      {/* Animated Background - Darker colors to match app theme */}
       <LinearGradient
-        colors={["#0f0c29", "#302b63", "#24243e"]}
+        colors={["#0a0a0a", "#1a1a2e", "#16213e"]}
         style={styles.background}
       >
         {/* Floating circles for decoration */}
