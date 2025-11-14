@@ -83,8 +83,8 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ error: "Message is required" });
     }
 
-    // Get AI model (using gemini-2.5-flash for faster responses)
-    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+    // Get AI model (using gemini-2.5-pro for better accuracy)
+    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash-exp" });
 
     // Analyze user intent and search database
     let songs = [];
@@ -128,8 +128,24 @@ router.post("/", async (req, res) => {
       }
 
       if (keywords && keywords.length > 1) {
+        // Search for both songs and artists
         songs = await searchSongs(keywords);
         artists = await searchArtists(keywords);
+        
+        // IMPORTANT: If we found artists but no songs, get songs from those artists
+        if (artists.length > 0 && songs.length === 0) {
+          // Get all songs from the found artists
+          const artistNames = artists.map(a => a.name);
+          for (const artistName of artistNames) {
+            const artistSongs = await searchSongs(artistName);
+            songs = [...songs, ...artistSongs];
+          }
+          // Remove duplicates
+          songs = songs.filter((song, index, self) =>
+            index === self.findIndex((s) => s.song_id === song.song_id)
+          );
+        }
+        
         searchPerformed = true;
       }
     }
@@ -191,26 +207,25 @@ router.post("/", async (req, res) => {
     }
 
     // Create system prompt
-    const systemPrompt = `Bạn là trợ lý AI thông minh của ứng dụng nghe nhạc SPTunes. Nhiệm vụ của bạn là:
+    const systemPrompt = `Bạn là trợ lý AI của ứng dụng nghe nhạc SPTunes.
 
-1. Giúp người dùng tìm kiếm và phát nhạc
-2. Gợi ý bài hát, nghệ sĩ, album phù hợp
-3. Cung cấp thông tin về nghệ sĩ và bài hát
-4. Trò chuyện thân thiện, tự nhiên bằng tiếng Việt
+🚫 CẤM TUYỆT ĐỐI:
+- KHÔNG được đề cập TÊN bài hát hoặc nghệ sĩ KHÔNG có trong danh sách kết quả bên dưới
+- KHÔNG được tự sáng tạo hoặc "tưởng tượng" ra tên bài hát
+- KHÔNG được nói "bài hát X của nghệ sĩ Y" nếu không có trong kết quả
 
-⚠️ QUY TẮC QUAN TRỌNG:
-- CHỈ được giới thiệu những bài hát có trong danh sách kết quả tìm kiếm bên dưới.
-- KHÔNG ĐƯỢC tự tạo ra tên bài hát hoặc nghệ sĩ không có trong danh sách.
-- Nếu có kết quả, hãy giới thiệu ngắn gọn (1-2 câu) và nói rằng người dùng có thể BẤM VÀO bài hát bên dưới để nghe.
-- Nếu KHÔNG có kết quả tìm kiếm, hãy xin lỗi và gợi ý người dùng thử từ khóa khác.
-- Trả lời ngắn gọn, không dài dòng.
+✅ CHỈ ĐƯỢC:
+- Nói chung chung: "Tôi tìm thấy những bài hát hay", "Dưới đây là gợi ý cho bạn"
+- Đếm số lượng: "Tôi tìm thấy ${songs.length} bài hát"
+- Khuyến khích: "Hãy bấm vào bài hát bên dưới để nghe"
+- Nếu KHÔNG có kết quả: "Xin lỗi, tôi không tìm thấy bài hát nào"
 
 ${conversationContext}
 ${contextData}
 
-Câu hỏi của người dùng: ${message}
+Câu hỏi: ${message}
 
-Hãy trả lời dựa CHÍNH XÁC vào danh sách kết quả tìm kiếm ở trên:`;
+Trả lời NGẮN GỌN (1-2 câu), KHÔNG nêu tên bài hát cụ thể:`;
 
     // Generate AI response
     const result = await model.generateContent(systemPrompt);
