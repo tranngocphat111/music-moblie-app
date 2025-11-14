@@ -90,33 +90,24 @@ const RecentlyMusic: React.FC = () => {
 
   const loadRecentHistory = async () => {
     try {
-      console.log("📚 Loading recent history for:", user!.email);
       const url = `${API_URL}/users/${encodeURIComponent(user!.email)}/history?limit=5`;
-      console.log("📍 URL:", url);
       
       const response = await fetch(url);
-      console.log("📡 Response status:", response.status);
       
       if (response.ok) {
         const data = await response.json();
-        console.log("✅ History loaded:", data.length, "items");
         
         // Check if data is array and has items
         if (Array.isArray(data) && data.length > 0) {
-          console.log("📝 First item:", JSON.stringify(data[0], null, 2));
           setHistory(data);
         } else {
-          console.log("ℹ️ No history found for new user");
           setHistory([]);
         }
       } else {
-        const errorText = await response.text();
-        console.error("❌ Error response:", errorText);
         // Set empty history for new users
         setHistory([]);
       }
     } catch (error) {
-      console.error("💥 Error loading recent history:", error);
       setHistory([]);
     } finally {
       setIsLoading(false);

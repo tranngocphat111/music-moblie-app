@@ -1,53 +1,103 @@
 import { COLORS } from "@/constants/Colors";
 import { useAudio } from "@/contexts/AudioContext";
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
-import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useState, useEffect, useRef } from "react";
+import { Image, StyleSheet, Text, TouchableOpacity, View, Animated, Easing } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
 import { PlayerModal } from "../songs/PlayerModal";
 
 const nowPlayingBarStyles = StyleSheet.create({
   nowPlayingContainer: {
     position: "absolute",
-    left: 10,
-    right: 10,
-    height: 60,
-    backgroundColor: COLORS.accent,
-    borderRadius: 8,
+    left: 12,
+    right: 12,
+    height: 62,
+    borderRadius: 14,
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 12,
-    borderWidth: 0,
+    paddingHorizontal: 10,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 12,
+    overflow: "hidden",
+  },
+  gradientBackground: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   nowPlayingImage: {
-    width: 48,
-    height: 48,
-    borderRadius: 6,
+    width: 46,
+    height: 46,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: "rgba(255, 255, 255, 0.3)",
   },
   nowPlayingText: {
     flex: 1,
     marginLeft: 12,
+    marginRight: 8,
   },
   nowPlayingTitle: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#000000",
+    color: "#FFFFFF",
     marginBottom: 2,
+    textShadowColor: "rgba(0, 0, 0, 0.3)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
   },
   nowPlayingArtist: {
     fontSize: 12,
-    color: "rgba(0, 0, 0, 0.7)",
+    color: "rgba(255, 255, 255, 0.85)",
     fontWeight: "500",
   },
-  nowPlayingControls: {
-    marginHorizontal: 12,
+  controlButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "rgba(255, 255, 255, 0.25)",
+    justifyContent: "center",
+    alignItems: "center",
+    marginHorizontal: 4,
+  },
+  playButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "#FFFFFF",
+    justifyContent: "center",
+    alignItems: "center",
+    marginHorizontal: 5,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    elevation: 4,
+  },
+  pulseAnimation: {
+    position: "absolute",
+    width: 46,
+    height: 46,
+    borderRadius: 8,
+    backgroundColor: "rgba(255, 255, 255, 0.3)",
   },
 });
 
 const NowPlayingBar: React.FC = () => {
   const insets = useSafeAreaInsets();
-  const TAB_BAR_HEIGHT = 80; // Tăng lên để không bị che
+  const TAB_BAR_HEIGHT = 80;
   const [isModalVisible, setIsModalVisible] = useState(false);
+  
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+  const slideAnim = useRef(new Animated.Value(50)).current;
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  
   const {
     currentSong,
     isPlaying,
@@ -67,24 +117,94 @@ const NowPlayingBar: React.FC = () => {
     jumpToQueueItem,
   } = useAudio();
 
+  // Beautiful gradient colors (Spotify-inspired)
+  const gradientColors = ["#1DB954", "#14833B", "#0d5c29"];
+
+  // Entrance animation
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(slideAnim, {
+        toValue: 0,
+        duration: 400,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 400,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, []);
+
+  // Pulse animation when playing
+  useEffect(() => {
+    if (isPlaying) {
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseAnim, {
+            toValue: 1.05,
+            duration: 1000,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+          Animated.timing(pulseAnim, {
+            toValue: 1,
+            duration: 1000,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+        ])
+      ).start();
+    } else {
+      pulseAnim.setValue(1);
+    }
+  }, [isPlaying]);
+
   if (!currentSong) return null;
 
   return (
     <>
-      <View
+      <Animated.View
         style={[
           nowPlayingBarStyles.nowPlayingContainer,
-          { bottom: insets.bottom + TAB_BAR_HEIGHT },
+          { 
+            bottom: insets.bottom + TAB_BAR_HEIGHT,
+            opacity: fadeAnim,
+            transform: [{ translateY: slideAnim }],
+          },
         ]}
       >
+        <LinearGradient
+          colors={gradientColors}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={nowPlayingBarStyles.gradientBackground}
+        />
+
         <TouchableOpacity
-          style={{ flexDirection: "row", flex: 1 }}
+          style={{ flexDirection: "row", flex: 1, alignItems: "center" }}
           onPress={() => setIsModalVisible(true)}
+          activeOpacity={0.8}
         >
-          <Image
-            source={{ uri: currentSong.image_url }}
-            style={nowPlayingBarStyles.nowPlayingImage}
-          />
+          <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
+            {isPlaying && (
+              <Animated.View
+                style={[
+                  nowPlayingBarStyles.pulseAnimation,
+                  { opacity: pulseAnim.interpolate({
+                    inputRange: [1, 1.05],
+                    outputRange: [0.3, 0],
+                  })},
+                ]}
+              />
+            )}
+            <Image
+              source={{ uri: currentSong.image_url }}
+              style={nowPlayingBarStyles.nowPlayingImage}
+            />
+          </Animated.View>
+          
           <View style={nowPlayingBarStyles.nowPlayingText}>
             <Text style={nowPlayingBarStyles.nowPlayingTitle} numberOfLines={1}>
               {currentSong.title}
@@ -95,29 +215,35 @@ const NowPlayingBar: React.FC = () => {
           </View>
         </TouchableOpacity>
 
-        <TouchableOpacity onPress={playPrevious}>
-          <Ionicons name="play-skip-back" size={22} color="#000000" />
+        <TouchableOpacity 
+          onPress={playPrevious}
+          style={nowPlayingBarStyles.controlButton}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="play-skip-back" size={18} color="#FFFFFF" />
         </TouchableOpacity>
 
         <TouchableOpacity
           onPress={togglePlayPause}
-          style={nowPlayingBarStyles.nowPlayingControls}
+          style={nowPlayingBarStyles.playButton}
+          activeOpacity={0.8}
         >
           <Ionicons
             name={isPlaying ? "pause" : "play"}
             size={22}
-            color="#000000"
+            color={gradientColors[0]}
+            style={{ marginLeft: isPlaying ? 0 : 2 }}
           />
         </TouchableOpacity>
 
-        <TouchableOpacity onPress={playNext}>
-          <Ionicons
-            name="play-skip-forward"
-            size={22}
-            color="#000000"
-          />
+        <TouchableOpacity 
+          onPress={playNext}
+          style={nowPlayingBarStyles.controlButton}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="play-skip-forward" size={18} color="#FFFFFF" />
         </TouchableOpacity>
-      </View>
+      </Animated.View>
 
       {isModalVisible && (
         <PlayerModal

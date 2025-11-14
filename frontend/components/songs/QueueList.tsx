@@ -9,7 +9,10 @@ import {
   Text,
   TouchableHighlight,
   View,
+  Animated,
+  Easing,
 } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 
 const { width, height } = Dimensions.get("window");
 
@@ -22,6 +25,188 @@ interface QueueListProps {
   onRemoveSong?: (index: number) => void;
   isActive?: boolean; // To know if queue page is active
 }
+
+// Animated Equalizer Bars
+const AnimatedEqualizer = React.memo(() => {
+  const bar1Anim = useRef(new Animated.Value(0.4)).current;
+  const bar2Anim = useRef(new Animated.Value(0.8)).current;
+  const bar3Anim = useRef(new Animated.Value(0.3)).current;
+
+  useEffect(() => {
+    const createBarAnimation = (animValue: Animated.Value, duration: number) => {
+      return Animated.loop(
+        Animated.sequence([
+          Animated.timing(animValue, {
+            toValue: 1,
+            duration: duration,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: false,
+          }),
+          Animated.timing(animValue, {
+            toValue: 0.3,
+            duration: duration,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: false,
+          }),
+        ])
+      );
+    };
+
+    createBarAnimation(bar1Anim, 400).start();
+    createBarAnimation(bar2Anim, 350).start();
+    createBarAnimation(bar3Anim, 450).start();
+  }, []);
+
+  return (
+    <View style={styles.playingIndicator}>
+      <Animated.View 
+        style={[
+          styles.bar, 
+          styles.bar1,
+          { 
+            height: bar1Anim.interpolate({
+              inputRange: [0.3, 1],
+              outputRange: [8, 18],
+            })
+          }
+        ]} 
+      />
+      <Animated.View 
+        style={[
+          styles.bar, 
+          styles.bar2,
+          { 
+            height: bar2Anim.interpolate({
+              inputRange: [0.3, 1],
+              outputRange: [12, 20],
+            })
+          }
+        ]} 
+      />
+      <Animated.View 
+        style={[
+          styles.bar, 
+          styles.bar3,
+          { 
+            height: bar3Anim.interpolate({
+              inputRange: [0.3, 1],
+              outputRange: [6, 16],
+            })
+          }
+        ]} 
+      />
+    </View>
+  );
+});
+
+// Animated Queue Item Component
+const AnimatedQueueItem = React.memo(({ 
+  item, 
+  index, 
+  isCurrentSong, 
+  onPress, 
+  onLayout 
+}: any) => {
+  // Start with opacity 1 and no slide offset - items visible immediately (no entrance animation)
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    if (isCurrentSong) {
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseAnim, {
+            toValue: 1.1,
+            duration: 1000,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+          Animated.timing(pulseAnim, {
+            toValue: 1,
+            duration: 1000,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+        ])
+      ).start();
+    } else {
+      pulseAnim.setValue(1);
+    }
+  }, [isCurrentSong]);
+
+  return (
+    <View
+      onLayout={onLayout}
+    >
+      <TouchableHighlight
+        style={[
+          styles.songItem,
+          isCurrentSong && styles.currentSongItem,
+        ]}
+        onPress={onPress}
+        activeOpacity={0.7}
+        underlayColor="rgba(255, 255, 255, 0.1)"
+      >
+        <View style={styles.songItemWrapper}>
+          {isCurrentSong && (
+            <LinearGradient
+              colors={["rgba(29, 185, 84, 0.3)", "rgba(29, 185, 84, 0.1)"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.currentGradient}
+            />
+          )}
+          
+          <View style={styles.songItemContent}>
+            <View style={styles.indexContainer}>
+              <Text style={[
+                styles.indexText,
+                isCurrentSong && styles.currentIndexText
+              ]}>
+                {index + 1}
+              </Text>
+            </View>
+
+            <View style={styles.songInfo}>
+              <View style={styles.imageWrapper}>
+                <Image
+                  source={{ uri: item.image_url }}
+                  style={styles.songImage}
+                />
+                {isCurrentSong && (
+                  <Animated.View 
+                    style={[
+                      styles.playingBadge,
+                      { transform: [{ scale: pulseAnim }] }
+                    ]}
+                  >
+                    <Ionicons name="volume-high" size={12} color="#1DB954" />
+                  </Animated.View>
+                )}
+              </View>
+
+              <View style={styles.songTextContainer}>
+                <Text
+                  style={[
+                    styles.songTitle,
+                    isCurrentSong && styles.currentSongText,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {item.title}
+                </Text>
+                <Text style={styles.songArtist} numberOfLines={1}>
+                  {item.artist?.name || "Unknown Artist"}
+                </Text>
+              </View>
+            </View>
+
+            {isCurrentSong && <AnimatedEqualizer />}
+          </View>
+        </View>
+      </TouchableHighlight>
+    </View>
+  );
+});
 
 export function QueueList({
   queue,
@@ -36,15 +221,27 @@ export function QueueList({
   const [scrollViewLayout, setScrollViewLayout] = useState({ height: 0 });
   const [selectedIndex, setSelectedIndex] = useState<number | null>(currentIndex);
   const itemPositions = useRef<number[]>([]);
-  const itemHeight = 76; // songItem height: 56 (image) + 10*2 (padding) + 4*2 (margin) = 76
+  const itemHeight = 88;
   const lastScrolledIndexRef = useRef<number | null>(null);
+  
+  const headerFadeAnim = useRef(new Animated.Value(0)).current;
+
+  // Header animation
+  useEffect(() => {
+    Animated.timing(headerFadeAnim, {
+      toValue: 1,
+      duration: 400,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, []);
 
   // Sync selectedIndex with currentIndex from parent (but allow instant local updates)
   useEffect(() => {
     setSelectedIndex(currentIndex);
   }, [currentIndex]);
 
-  // Auto-scroll to current song (similar to lyrics)
+  // Auto-scroll to current song (only when song changes, not on initial load)
   useEffect(() => {
     if (
       selectedIndex !== null &&
@@ -55,15 +252,16 @@ export function QueueList({
       scrollViewLayout.height > 0 &&
       !isUserScrolling &&
       itemPositions.current[selectedIndex] !== undefined &&
-      lastScrolledIndexRef.current !== selectedIndex // Prevent duplicate scroll
+      lastScrolledIndexRef.current !== selectedIndex && // Prevent duplicate scroll
+      lastScrolledIndexRef.current !== null // Only scroll if we've scrolled before (not initial load)
     ) {
       lastScrolledIndexRef.current = selectedIndex;
       
       // Use actual measured position
       const currentItemY = itemPositions.current[selectedIndex];
 
-      // Center the current item in the middle of the viewport
-      const targetScrollY = currentItemY - scrollViewLayout.height / 2 + itemHeight / 2;
+      // Scroll to show current item, but don't center it completely (keep it more visible)
+      const targetScrollY = currentItemY - scrollViewLayout.height / 3; // Show in upper third instead of center
 
       scrollViewRef.current?.scrollTo({
         y: Math.max(0, targetScrollY),
@@ -112,8 +310,10 @@ export function QueueList({
     // Instantly update local selected index (no delay, no duplicate highlight)
     setSelectedIndex(index);
     
-    // Immediately update ref to prevent useEffect from scrolling again
-    lastScrolledIndexRef.current = index;
+    // Mark that we've scrolled before (enables auto-scroll on future changes)
+    if (lastScrolledIndexRef.current === null) {
+      lastScrolledIndexRef.current = index;
+    }
     
     // Enable auto-scroll for smooth animation
     setIsUserScrolling(false);
@@ -121,11 +321,12 @@ export function QueueList({
     // Call parent handler
     onSongPress(item, index);
     
-    // Scroll immediately with smooth animation
+    // Scroll immediately with smooth animation (less aggressive scroll)
     if (scrollViewRef.current && itemPositions.current[index] !== undefined && scrollViewLayout.height > 0) {
       requestAnimationFrame(() => {
         const currentItemY = itemPositions.current[index];
-        const targetScrollY = currentItemY - scrollViewLayout.height / 2 + itemHeight / 2;
+        // Show in upper third instead of center to keep more items visible
+        const targetScrollY = currentItemY - scrollViewLayout.height / 3;
         
         scrollViewRef.current?.scrollTo({
           y: Math.max(0, targetScrollY),
@@ -137,12 +338,13 @@ export function QueueList({
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Waitlist</Text>
-        <Text style={styles.headerSubtitle}>
-          {queue.length} Songs
-        </Text>
-      </View>
+      <Animated.View style={[styles.header, { opacity: headerFadeAnim }]}>
+        <Ionicons name="list" size={28} color="#1DB954" style={styles.headerIcon} />
+        <Text style={styles.headerTitle}>Queue</Text>
+        <View style={styles.headerBadge}>
+          <Text style={styles.headerBadgeText}>{queue.length}</Text>
+        </View>
+      </Animated.View>
 
       {queue.length > 0 ? (
         <ScrollView
@@ -158,65 +360,27 @@ export function QueueList({
           onScrollEndDrag={handleScrollEndDrag}
         >
           {queue.map((item, index) => {
-            // Use local selectedIndex for instant highlight without delay
             const isCurrentSong = index === selectedIndex;
 
             return (
-              <TouchableHighlight
+              <AnimatedQueueItem
                 key={`${item.song_id}-${index}`}
-                style={[
-                  styles.songItem,
-                  isCurrentSong && styles.currentSongItem,
-                ]}
+                item={item}
+                index={index}
+                isCurrentSong={isCurrentSong}
                 onPress={() => handleSongPress(item, index)}
-                activeOpacity={0.6}
-                underlayColor="rgba(255, 255, 255, 0.2)"
-                onLayout={(event) => {
-                  // Measure actual position of each item (like lyrics)
+                onLayout={(event: any) => {
                   itemPositions.current[index] = event.nativeEvent.layout.y;
                 }}
-              >
-                <View style={styles.songItemContent}>
-                  <View style={styles.songInfo}>
-                    <Image
-                      source={{ uri: item.image_url }}
-                      style={styles.songImage}
-                    />
-                    <View style={styles.songTextContainer}>
-                      <Text
-                        style={[
-                          styles.songTitle,
-                          isCurrentSong && styles.currentSongText,
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {item.title}
-                      </Text>
-                      <Text style={styles.songArtist} numberOfLines={1}>
-                        {item.artist?.name || "Unknown Artist"}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.rightSection}>
-                    {isCurrentSong && (
-                      <Ionicons
-                        name="volume-medium"
-                        size={20}
-                        color="#fff"
-                        style={styles.playingIcon}
-                      />
-                    )}
-                  </View>
-                </View>
-              </TouchableHighlight>
+              />
             );
           })}
         </ScrollView>
       ) : (
         <View style={styles.emptyContainer}>
-          <Ionicons name="musical-notes-outline" size={60} color="rgba(255, 255, 255, 0.3)" />
-          <Text style={styles.emptyText}>Chưa có bài hát trong danh sách chờ</Text>
+          <Ionicons name="musical-notes-outline" size={64} color="rgba(255, 255, 255, 0.3)" />
+          <Text style={styles.emptyText}>No songs in queue</Text>
+          <Text style={styles.emptySubText}>Add songs to start listening</Text>
         </View>
       )}
     </View>
@@ -230,97 +394,174 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
   },
   header: {
-    paddingHorizontal: 20,
-    paddingBottom: height * 0.024,
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 20,
+    paddingBottom: 20,
+    gap: 10,
+  },
+  headerIcon: {
+    marginRight: -5,
   },
   headerTitle: {
-    fontSize: width > 400 ? 20 : 18,
+    fontSize: 20,
     fontWeight: "700",
-    color: "#fff",
-    marginBottom: 8,
-    textAlign: "center",
-    letterSpacing: 1,
+    color: "#FFFFFF",
+    letterSpacing: 0.5,
   },
-  headerSubtitle: {
-    fontSize: 14,
-    color: "rgba(255, 255, 255, 0.6)",
-    textAlign: "center",
+  headerBadge: {
+    backgroundColor: "#1DB954",
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    minWidth: 32,
+    alignItems: "center",
+  },
+  headerBadgeText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#000000",
   },
   scrollView: {
     flex: 1,
   },
   listContent: {
-    paddingVertical: 8,
+    paddingVertical: 4,
     paddingBottom: 40,
   },
   songItem: {
-    marginHorizontal: 8,
+    marginHorizontal: 12,
     marginVertical: 4,
-    borderRadius: 8,
+    borderRadius: 12,
     overflow: "hidden",
-    backgroundColor: "transparent",
+    backgroundColor: "rgba(255, 255, 255, 0.05)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.08)",
+  },
+  currentSongItem: {
+    backgroundColor: "rgba(29, 185, 84, 0.15)",
+    borderColor: "rgba(29, 185, 84, 0.3)",
+    borderWidth: 1.5,
+  },
+  songItemWrapper: {
+    position: "relative",
+  },
+  currentGradient: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   songItemContent: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    gap: 12,
   },
-  currentSongItem: {
-    backgroundColor: "rgba(255, 255, 255, 0.15)",
+  indexContainer: {
+    width: 24,
+    alignItems: "center",
+  },
+  indexText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "rgba(255, 255, 255, 0.5)",
+  },
+  currentIndexText: {
+    color: "#1DB954",
+    fontWeight: "700",
+    fontSize: 15,
   },
   songInfo: {
     flexDirection: "row",
     alignItems: "center",
     flex: 1,
   },
+  imageWrapper: {
+    position: "relative",
+  },
   songImage: {
-    width: 56,
-    height: 56,
+    width: 52,
+    height: 52,
     borderRadius: 8,
     backgroundColor: "#333",
+  },
+  playingBadge: {
+    position: "absolute",
+    bottom: -4,
+    right: -4,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 10,
+    width: 20,
+    height: 20,
+    justifyContent: "center",
+    alignItems: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 3,
+    elevation: 4,
   },
   songTextContainer: {
     flex: 1,
     marginLeft: 12,
-    marginRight: 8,
   },
   songTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: "600",
-    color: "#fff",
+    color: "#FFFFFF",
     marginBottom: 4,
   },
   currentSongText: {
-    color: "#fff",
+    color: "#FFFFFF",
+    fontWeight: "700",
   },
   songArtist: {
     fontSize: 13,
     color: "rgba(255, 255, 255, 0.6)",
   },
-  rightSection: {
-    marginLeft: 8,
-    minWidth: 30,
-    alignItems: "center",
+  playingIndicator: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 3,
+    height: 20,
+    paddingHorizontal: 4,
   },
-  playingIcon: {
-    marginRight: 0,
+  bar: {
+    width: 3,
+    backgroundColor: "#1DB954",
+    borderRadius: 2,
   },
-  removeButton: {
-    padding: 4,
+  bar1: {
+    height: 14,
+  },
+  bar2: {
+    height: 20,
+  },
+  bar3: {
+    height: 10,
   },
   emptyContainer: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
     paddingTop: 60,
+    paddingHorizontal: 40,
   },
   emptyText: {
-    fontSize: 16,
-    color: "rgba(255, 255, 255, 0.5)",
-    marginTop: 16,
+    fontSize: 17,
+    fontWeight: "600",
+    color: "rgba(255, 255, 255, 0.6)",
+    marginTop: 20,
+    textAlign: "center",
+  },
+  emptySubText: {
+    fontSize: 14,
+    color: "rgba(255, 255, 255, 0.4)",
+    marginTop: 8,
     textAlign: "center",
   },
 });

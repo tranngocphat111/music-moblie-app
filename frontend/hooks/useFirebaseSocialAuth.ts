@@ -91,7 +91,6 @@ export const useGoogleLogin = () => {
           };
 
           setUser(result);
-          console.log("✅ Google login successful:", result.user);
         } catch (err: any) {
           console.error("❌ Google login error:", err);
           setError({
@@ -109,7 +108,6 @@ export const useGoogleLogin = () => {
         });
         setLoading(false);
       } else if (response?.type === "cancel") {
-        console.log("ℹ️ Google login cancelled by user");
         setError({
           message: "Login cancelled",
           code: "auth/cancelled",

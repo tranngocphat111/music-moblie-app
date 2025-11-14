@@ -286,18 +286,14 @@ export default function PlaylistsScreen() {
         const response = await fetch(`${API_URL}/users/${encodeURIComponent(user.email)}/playlists`);
         if (response.ok) {
           const data = await response.json();
-          console.log("Raw playlists data:", data);
           const rawPlaylists = Array.isArray(data) ? data : [];
           
           // Map playlists with song catalog data
           const mappedPlaylists = rawPlaylists.map((playlist) => {
-            console.log("Processing playlist:", playlist.name, "Songs:", playlist.songs);
             const enrichedSongs = Array.isArray(playlist.songs)
               ? playlist.songs.map((song: any) => {
                   const songId = String(song.song_id ?? song.songId ?? "");
                   const catalogSong = songsMap[songId];
-                  
-                  console.log("Song mapping - ID:", songId, "Catalog found:", !!catalogSong, "Original image:", song.image_url, "Catalog image:", catalogSong?.image_url);
                   
                   return {
                     ...song,
@@ -317,22 +313,18 @@ export default function PlaylistsScreen() {
             };
           });
           
-          console.log("Mapped playlists:", mappedPlaylists);
           setPlaylists(mappedPlaylists);
         }
       } else {
         const response = await fetch(`${API_URL}/users/${encodeURIComponent(user.email)}/favorites`);
         if (response.ok) {
           const data = await response.json();
-          console.log("Raw favorites data:", data);
           const rawFavorites = Array.isArray(data) ? data : [];
           
           // Map favorites with song catalog data
           const mappedFavorites = rawFavorites.map((fav: any) => {
             const songId = String(fav.song_id ?? fav.songId ?? "");
             const catalogSong = songsMap[songId];
-            
-            console.log("Favorite mapping - ID:", songId, "Catalog found:", !!catalogSong, "Original image:", fav.image_url, "Catalog image:", catalogSong?.image_url);
             
             return {
               ...fav,
@@ -345,13 +337,12 @@ export default function PlaylistsScreen() {
             };
           });
           
-          console.log("Mapped favorites:", mappedFavorites);
           setFavorites(mappedFavorites);
         }
       }
     } catch (error) {
-      console.error("Error loading data:", error);
-    } finally {
+      // Silently fail
+    } finally{
       setLoading(false);
     }
   };
@@ -376,7 +367,6 @@ export default function PlaylistsScreen() {
                 Alert.alert("Success", "Playlist deleted!");
               }
             } catch (error) {
-              console.error("Error deleting playlist:", error);
               Alert.alert("Error", "Failed to delete playlist");
             }
           },
@@ -395,7 +385,6 @@ export default function PlaylistsScreen() {
         loadData();
       }
     } catch (error) {
-      console.error("Error removing favorite:", error);
       Alert.alert("Error", "Failed to remove from favorites");
     }
   };
@@ -500,7 +489,7 @@ export default function PlaylistsScreen() {
         });
         await audio.playSong(songForAudio, index, allSongs);
       } catch (e) {
-        console.error("Failed to play song from favorites", e);
+        // Silently fail
       }
     };
 

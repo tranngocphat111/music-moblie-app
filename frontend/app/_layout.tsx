@@ -15,16 +15,29 @@ export default function RootLayout() {
             screenOptions={{
               headerShown: false,
               contentStyle: { backgroundColor: "#0a0e27" },
+              animation: "none", // No animation for regular navigation
             }}
           >
             <Stack.Screen name="index" />
             <Stack.Screen name="(onboarding)" />
             <Stack.Screen name="(auth)" />
             <Stack.Screen name="(modals)" />
-            <Stack.Screen name="(account)" />
-            <Stack.Screen name="home/home-screen" />
-            <Stack.Screen name="search/search-screen" />
-            <Stack.Screen name="songs/SongScreen" />
+            <Stack.Screen 
+              name="(account)" 
+              options={{ animation: "none" }}
+            />
+            <Stack.Screen 
+              name="home/home-screen" 
+              options={{ animation: "none" }}
+            />
+            <Stack.Screen 
+              name="search/search-screen" 
+              options={{ animation: "none" }}
+            />
+            <Stack.Screen 
+              name="songs/SongScreen" 
+              options={{ animation: "none" }}
+            />
           </Stack>
         </AudioProvider>
       </SongsCatalogProvider>
