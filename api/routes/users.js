@@ -667,47 +667,73 @@ router.patch("/:userId/playlists/:playlistId", async (req, res) => {
 
 // ============== LISTEN HISTORY ROUTES ==============
 
-// Add song to listen history
+// Add song to listen history with retry logic for version conflicts
 router.post("/:userId/history", async (req, res) => {
-  try {
-    const user = await findUserByIdentifier(req.params.userId);
-    if (!user) {
-      return res.status(404).json({ message: "User not found" });
+  const MAX_RETRIES = 3;
+  let attempt = 0;
+
+  while (attempt < MAX_RETRIES) {
+    try {
+      const user = await findUserByIdentifier(req.params.userId);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+
+      const { song_id, title, artist, image_url, audio_url, duration, lyric } = req.body;
+
+      // Initialize listen_history if it doesn't exist
+      if (!user.listen_history) {
+        user.listen_history = [];
+      }
+
+      // Remove duplicate if already exists in history
+      user.listen_history = user.listen_history.filter(
+        (h) => h.song_id !== parseInt(song_id)
+      );
+
+      // Add to front of history with all song info
+      user.listen_history.unshift({
+        song_id: parseInt(song_id),
+        title,
+        artist: artist || "Unknown Artist",
+        image_url: image_url || "",
+        audio_url: audio_url || "",
+        duration: duration || 0,
+        lyric: lyric || [],
+        listened_at: new Date()
+      });
+
+      // Keep only last 100 items
+      if (user.listen_history.length > 100) {
+        user.listen_history = user.listen_history.slice(0, 100);
+      }
+
+      await user.save();
+      return res.status(201).json(user.listen_history);
+      
+    } catch (err) {
+      // Check if it's a version conflict error
+      if (err.name === 'VersionError' || err.message.includes('version') || err.message.includes('No matching document')) {
+        attempt++;
+        console.log(`⚠️ Version conflict on attempt ${attempt}/${MAX_RETRIES}, retrying...`);
+        
+        if (attempt >= MAX_RETRIES) {
+          console.error(`❌ Failed after ${MAX_RETRIES} attempts:`, err.message);
+          return res.status(500).json({ 
+            message: "Failed to save history after multiple attempts",
+            error: err.message 
+          });
+        }
+        
+        // Wait a bit before retrying (exponential backoff)
+        await new Promise(resolve => setTimeout(resolve, 100 * attempt));
+        continue; // Retry
+      }
+      
+      // Other errors - return immediately
+      console.error("❌ Error saving history:", err);
+      return res.status(500).json({ message: err.message });
     }
-
-    const { song_id, title, artist, image_url, audio_url, duration, lyric } = req.body;
-
-    // Initialize listen_history if it doesn't exist
-    if (!user.listen_history) {
-      user.listen_history = [];
-    }
-
-    // Remove duplicate if already exists in history
-    user.listen_history = user.listen_history.filter(
-      (h) => h.song_id !== parseInt(song_id)
-    );
-
-    // Add to front of history with all song info
-    user.listen_history.unshift({
-      song_id: parseInt(song_id),
-      title,
-      artist: artist || "Unknown Artist",
-      image_url: image_url || "",
-      audio_url: audio_url || "",
-      duration: duration || 0,
-      lyric: lyric || [],
-      listened_at: new Date()
-    });
-
-    // Keep only last 100 items
-    if (user.listen_history.length > 100) {
-      user.listen_history = user.listen_history.slice(0, 100);
-    }
-
-    await user.save();
-    res.status(201).json(user.listen_history);
-  } catch (err) {
-    res.status(500).json({ message: err.message });
   }
 });
 

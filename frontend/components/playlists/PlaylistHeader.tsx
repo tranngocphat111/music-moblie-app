@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   TextInput,
   Animated,
   Dimensions,
+  Easing,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -47,11 +48,85 @@ const PlaylistHeader: React.FC<PlaylistHeaderProps> = ({
   onPlayAll,
   onAnimatePlayButton,
 }) => {
+  // Animation values - Tách riêng cho native và JS animations
+  const pulseAnim = useRef(new Animated.Value(1)).current; // For transform (native)
+  const iconRotateAnim = useRef(new Animated.Value(0)).current;
+  const glowAnim = useRef(new Animated.Value(0.5)).current; // For shadow (JS only)
+  const fadeInAnim = useRef(new Animated.Value(0)).current; // For opacity (native)
+  const bounceAnim = useRef(new Animated.Value(0)).current;
+
+  // Enhanced animations cho icon
+  useEffect(() => {
+    // Pulse animation
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, {
+          toValue: 1.1,
+          duration: 2000,
+          easing: Easing.bezier(0.4, 0, 0.2, 1),
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulseAnim, {
+          toValue: 1,
+          duration: 2000,
+          easing: Easing.bezier(0.4, 0, 0.2, 1),
+          useNativeDriver: true,
+        }),
+      ])
+    ).start();
+
+    // Glow effect
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(glowAnim, {
+          toValue: 1,
+          duration: 2500,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: false,
+        }),
+        Animated.timing(glowAnim, {
+          toValue: 0,
+          duration: 2500,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: false,
+        }),
+      ])
+    ).start();
+
+    // Staggered fade in animation
+    Animated.sequence([
+      Animated.timing(fadeInAnim, {
+        toValue: 1,
+        duration: 1000,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.spring(bounceAnim, {
+        toValue: 1,
+        tension: 40,
+        friction: 5,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, []);
+
+  // Subtle rotation for icon
+  const iconRotation = iconRotateAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
+
+  const glowOpacity = glowAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.5, 0.9],
+  });
+
   return (
     <Animated.View
       style={[
         styles.headerWrapper,
         {
+          opacity: fadeInAnim,
           transform: [
             { translateY: headerTranslateY },
             { scale: headerScale },
@@ -60,11 +135,27 @@ const PlaylistHeader: React.FC<PlaylistHeaderProps> = ({
       ]}
     >
       <View style={styles.playlistHeader}>
-        <View style={styles.playlistIconContainer}>
-          <View style={styles.playlistIconBg}>
+        {/* Icon với pulse animation - chỉ dùng transform */}
+        <Animated.View 
+          style={[
+            styles.playlistIconContainer,
+            {
+              transform: [{ scale: pulseAnim }],
+            },
+          ]}
+        >
+          {/* Glow layer riêng với JS animation cho shadow */}
+          <Animated.View
+            style={[
+              styles.playlistIconBg,
+              {
+                shadowOpacity: glowOpacity,
+              },
+            ]}
+          >
             <Ionicons name="musical-notes" size={50} color="#1DB954" />
-          </View>
-        </View>
+          </Animated.View>
+        </Animated.View>
 
         <Animated.View style={[styles.contentWrapper, { opacity: contentOpacity }]}>
           {editMode ? (
@@ -94,6 +185,7 @@ const PlaylistHeader: React.FC<PlaylistHeaderProps> = ({
               <TouchableOpacity 
                 style={styles.playlistNameContainer}
                 onPress={() => onEditModeToggle(true)}
+                activeOpacity={0.7}
               >
                 <Text style={styles.playlistName}>{playlistName}</Text>
                 <Ionicons name="create-outline" size={20} color="#1DB954" />
@@ -101,7 +193,18 @@ const PlaylistHeader: React.FC<PlaylistHeaderProps> = ({
             </View>
           )}
 
-          <View style={styles.statsContainer}>
+          <Animated.View 
+            style={[
+              styles.statsContainer,
+              { 
+                opacity: fadeInAnim,
+                transform: [{ translateY: fadeInAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [10, 0],
+                })}]
+              }
+            ]}
+          >
             <View style={styles.statItem}>
               <Ionicons name="musical-note" size={16} color="#1DB954" />
               <Text style={styles.statText}>
@@ -115,13 +218,18 @@ const PlaylistHeader: React.FC<PlaylistHeaderProps> = ({
                 {Math.floor(totalDuration / 60)} min
               </Text>
             </View>
-          </View>
+          </Animated.View>
 
-          {/* Play Button */}
+          {/* Play Button with enhanced animation */}
           {songCount > 0 && (
-            <Animated.View style={{ transform: [{ scale: playButtonScale }] }}>
+            <Animated.View 
+              style={{ 
+                transform: [{ scale: playButtonScale }],
+                opacity: fadeInAnim,
+              }}
+            >
               <TouchableOpacity 
-                activeOpacity={0.8}
+                activeOpacity={0.85}
                 onPress={() => {
                   onAnimatePlayButton();
                   onPlayAll();
@@ -163,27 +271,23 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   playlistIconContainer: {
-    width: 110,
-    height: 110,
-    borderRadius: 55,
-    justifyContent: "center",
-    alignItems: "center",
     marginBottom: 20,
-    shadowColor: "#1DB954",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.6,
-    shadowRadius: 20,
-    elevation: 10,
   },
   playlistIconBg: {
     width: 110,
     height: 110,
     borderRadius: 55,
-    backgroundColor: "rgba(29, 185, 84, 0.2)",
+    backgroundColor: "rgba(29, 185, 84, 0.15)",
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 3,
     borderColor: "#1DB954",
+    // Shadow sẽ được animate bởi glowAnim
+    shadowColor: "#1DB954",
+    shadowOffset: { width: 0, height: 8 },
+    // shadowOpacity: animated
+    shadowRadius: 25,
+    elevation: 15,
   },
   playlistNameSection: {
     alignItems: "center",

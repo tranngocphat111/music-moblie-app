@@ -8,10 +8,12 @@ import {
   Alert,
   Animated,
   Dimensions,
+  Easing,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
+import { LinearGradient } from "expo-linear-gradient";
 import { API_URL } from "@/constants/Api";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAudio } from "@/contexts/AudioContext";
@@ -55,6 +57,14 @@ export default function PlaylistDetailScreen() {
   
   const scrollY = useRef(new Animated.Value(0)).current;
   const playButtonScale = useRef(new Animated.Value(1)).current;
+  
+  // Animation values for buttons and UI elements
+  const backButtonOpacity = useRef(new Animated.Value(0)).current;
+  const backButtonScale = useRef(new Animated.Value(0.8)).current;
+  const deleteButtonOpacity = useRef(new Animated.Value(0)).current;
+  const deleteButtonScale = useRef(new Animated.Value(0.8)).current;
+  const loadingRotation = useRef(new Animated.Value(0)).current;
+  const loadingOpacity = useRef(new Animated.Value(0)).current;
 
   // Parallax effect for header
   const headerTranslateY = scrollY.interpolate({
@@ -74,6 +84,74 @@ export default function PlaylistDetailScreen() {
     outputRange: [1, 0],
     extrapolate: "clamp",
   });
+
+  // Animated rotation for loading spinner
+  const spin = loadingRotation.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
+
+  // Animate buttons on mount
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(backButtonOpacity, {
+        toValue: 1,
+        duration: 600,
+        delay: 200,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.spring(backButtonScale, {
+        toValue: 1,
+        delay: 200,
+        tension: 80,
+        friction: 8,
+        useNativeDriver: true,
+      }),
+      Animated.timing(deleteButtonOpacity, {
+        toValue: 1,
+        duration: 600,
+        delay: 300,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.spring(deleteButtonScale, {
+        toValue: 1,
+        delay: 300,
+        tension: 80,
+        friction: 8,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, []);
+
+  // Loading spinner animation
+  useEffect(() => {
+    if (loading) {
+      loadingOpacity.setValue(0);
+      Animated.timing(loadingOpacity, {
+        toValue: 1,
+        duration: 300,
+        useNativeDriver: true,
+      }).start();
+
+      Animated.loop(
+        Animated.timing(loadingRotation, {
+          toValue: 1,
+          duration: 1000,
+          easing: Easing.linear,
+          useNativeDriver: true,
+        })
+      ).start();
+    } else {
+      Animated.timing(loadingOpacity, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: true,
+      }).start();
+      loadingRotation.setValue(0);
+    }
+  }, [loading]);
 
   useEffect(() => {
     if (user?.email && Object.keys(songsMap).length > 0) {
@@ -346,9 +424,29 @@ export default function PlaylistDetailScreen() {
   if (loading) {
     return (
       <SafeAreaView style={styles.container}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#1DB954" />
-        </View>
+        <LinearGradient
+          colors={['#1a1a1a', '#121212', '#0a0a0a']}
+          style={styles.loadingContainer}
+        >
+          <Animated.View
+            style={{
+              opacity: loadingOpacity,
+              transform: [{ rotate: spin }],
+            }}
+          >
+            <View style={styles.loadingSpinner}>
+              <Ionicons name="disc" size={60} color="#1DB954" />
+            </View>
+          </Animated.View>
+          <Animated.Text 
+            style={[
+              styles.loadingText,
+              { opacity: loadingOpacity }
+            ]}
+          >
+            Loading playlist...
+          </Animated.Text>
+        </LinearGradient>
       </SafeAreaView>
     );
   }
@@ -369,15 +467,55 @@ export default function PlaylistDetailScreen() {
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
       <View style={styles.container}>
-        {/* Back Button - Fixed position */}
-        <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-          <Ionicons name="chevron-back" size={24} color="#fff" />
-        </TouchableOpacity>
+        {/* Back Button - Animated */}
+        <Animated.View
+          style={{
+            position: 'absolute',
+            top: 16,
+            left: 16,
+            zIndex: 10,
+            opacity: backButtonOpacity,
+            transform: [{ scale: backButtonScale }],
+          }}
+        >
+          <TouchableOpacity 
+            style={styles.backButton} 
+            onPress={() => router.back()}
+            activeOpacity={0.8}
+          >
+            <LinearGradient
+              colors={['rgba(0,0,0,0.8)', 'rgba(0,0,0,0.6)']}
+              style={styles.buttonGradient}
+            >
+              <Ionicons name="chevron-back" size={24} color="#fff" />
+            </LinearGradient>
+          </TouchableOpacity>
+        </Animated.View>
 
-        {/* Delete Button - Fixed position */}
-        <TouchableOpacity style={styles.deleteButton} onPress={handleDeletePlaylist}>
-          <Ionicons name="trash-outline" size={24} color="#ff4444" />
-        </TouchableOpacity>
+        {/* Delete Button - Animated */}
+        <Animated.View
+          style={{
+            position: 'absolute',
+            top: 16,
+            right: 16,
+            zIndex: 10,
+            opacity: deleteButtonOpacity,
+            transform: [{ scale: deleteButtonScale }],
+          }}
+        >
+          <TouchableOpacity 
+            style={styles.deleteButton} 
+            onPress={handleDeletePlaylist}
+            activeOpacity={0.8}
+          >
+            <LinearGradient
+              colors={['rgba(255,68,68,0.2)', 'rgba(255,68,68,0.1)']}
+              style={styles.buttonGradient}
+            >
+              <Ionicons name="trash-outline" size={24} color="#ff4444" />
+            </LinearGradient>
+          </TouchableOpacity>
+        </Animated.View>
 
         <Animated.ScrollView
           style={styles.scrollView}
@@ -440,28 +578,35 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   backButton: {
-    position: "absolute",
-    top: 16,
-    left: 16,
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "rgba(0,0,0,0.6)",
-    justifyContent: "center",
-    alignItems: "center",
-    zIndex: 10,
+    overflow: 'hidden',
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
   },
   deleteButton: {
-    position: "absolute",
-    top: 16,
-    right: 16,
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "rgba(0,0,0,0.6)",
+    overflow: 'hidden',
+    shadowColor: "#ff4444",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  buttonGradient: {
+    width: '100%',
+    height: '100%',
     justifyContent: "center",
     alignItems: "center",
-    zIndex: 10,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.1)",
   },
   songsSection: {
     flex: 1,
@@ -471,6 +616,26 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
+  },
+  loadingSpinner: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: "rgba(29, 185, 84, 0.1)",
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 20,
+    shadowColor: "#1DB954",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.5,
+    shadowRadius: 12,
+    elevation: 10,
+  },
+  loadingText: {
+    fontSize: 16,
+    color: "#b3b3b3",
+    fontWeight: "600",
+    marginTop: 8,
   },
   emptyContainer: {
     flex: 1,
@@ -487,6 +652,11 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     backgroundColor: "#1DB954",
     borderRadius: 24,
+    shadowColor: "#1DB954",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4,
+    shadowRadius: 8,
+    elevation: 6,
   },
   goBackButtonText: {
     color: "#fff",

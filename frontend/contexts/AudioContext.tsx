@@ -69,6 +69,9 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
   const playlistRef = useRef<Song[]>(playlist);
   const currentSongRef = useRef<Song | null>(currentSong);
   const isShuffleOnRef = useRef<boolean>(isShuffleOn);
+  
+  // Debounce timer for saving history
+  const saveHistoryTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Update refs when state changes
   useEffect(() => {
@@ -101,6 +104,12 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       if (soundRef.current) {
         soundRef.current.unloadAsync().catch(() => {});
         soundRef.current = null;
+      }
+      
+      // cleanup pending history save timer
+      if (saveHistoryTimerRef.current) {
+        clearTimeout(saveHistoryTimerRef.current);
+        saveHistoryTimerRef.current = null;
       }
     };
   }, []);
@@ -233,41 +242,50 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
-  // Helper function to save to listen history
+  // Helper function to save to listen history (with debounce)
   const saveToHistory = async (song: Song) => {
-    try {
-      const userEmail = await AsyncStorage.getItem("userEmail");
-      if (!userEmail) {
-        console.log("⚠️ No user email found, skipping history save");
-        return;
-      }
-
-      console.log("💾 Saving to history:", song.title, "for user:", userEmail);
-      
-      const response = await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/history`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          song_id: song.song_id,
-          title: song.title,
-          artist: song.artist?.name || "Unknown Artist",
-          image_url: song.image_url || "",
-          audio_url: song.audio_url || "",
-          duration: song.duration || 0,
-          lyric: song.lyric || [],
-        }),
-      });
-
-      if (response.ok) {
-        const result = await response.json();
-        console.log("✅ History saved successfully, total items:", result.length);
-      } else {
-        const errorText = await response.text();
-        console.error("❌ Failed to save history:", response.status, errorText);
-      }
-    } catch (error) {
-      console.error("💥 Error saving to history:", error);
+    // Clear any pending save
+    if (saveHistoryTimerRef.current) {
+      clearTimeout(saveHistoryTimerRef.current);
     }
+
+    // Debounce: Wait 1 second before actually saving
+    // This prevents multiple rapid saves when user switches songs quickly
+    saveHistoryTimerRef.current = setTimeout(async () => {
+      try {
+        const userEmail = await AsyncStorage.getItem("userEmail");
+        if (!userEmail) {
+          console.log("⚠️ No user email found, skipping history save");
+          return;
+        }
+
+        console.log("💾 Saving to history:", song.title, "for user:", userEmail);
+        
+        const response = await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/history`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            song_id: song.song_id,
+            title: song.title,
+            artist: song.artist?.name || "Unknown Artist",
+            image_url: song.image_url || "",
+            audio_url: song.audio_url || "",
+            duration: song.duration || 0,
+            lyric: song.lyric || [],
+          }),
+        });
+
+        if (response.ok) {
+          const result = await response.json();
+          console.log("✅ History saved successfully, total items:", result.length);
+        } else {
+          const errorText = await response.text();
+          console.error("❌ Failed to save history:", response.status, errorText);
+        }
+      } catch (error) {
+        console.error("💥 Error saving to history:", error);
+      }
+    }, 1000); // 1 second debounce
   };
 
   // Helper function to create queue
