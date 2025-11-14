@@ -171,6 +171,110 @@ router.post("/sign-in", async (req, res) => {
   }
 });
 
+// Social authentication endpoint (Google, Facebook, etc.)
+router.post("/social-auth", async (req, res) => {
+  try {
+    const { provider, providerId, email, username, photoURL, accessToken } =
+      req.body;
+
+    // Validate required fields
+    if (!provider || !providerId || !email) {
+      return res.status(400).json({
+        message: "Missing required fields: provider, providerId, email",
+      });
+    }
+
+    // Check if user exists with this email
+    let user = await User.findOne({ email });
+
+    if (user) {
+      // User exists - update social auth info if needed
+      if (!user.socialAuth) {
+        user.socialAuth = {};
+      }
+
+      // Update social provider info
+      user.socialAuth[provider] = {
+        id: providerId,
+        accessToken,
+        connectedAt: new Date(),
+      };
+
+      // Update avatar if provided and user doesn't have one
+      if (photoURL && !user.avatar_url) {
+        user.avatar_url = photoURL;
+      }
+
+      await user.save();
+    } else {
+      // Create new user
+      user = new User({
+        username: username || email.split("@")[0],
+        email,
+        avatar_url: photoURL,
+        password: await bcrypt.hash(Math.random().toString(36), 10), // Random password for social auth users
+        socialAuth: {
+          [provider]: {
+            id: providerId,
+            accessToken,
+            connectedAt: new Date(),
+          },
+        },
+        created_at: new Date(),
+      });
+
+      await user.save();
+
+      // Send welcome email (non-blocking)
+      sendWelcomeEmail(user.email, user.username).catch((err) =>
+        console.error("Failed to send welcome email:", err)
+      );
+    }
+
+    // Generate tokens
+    const { accessToken: jwt_accessToken, refreshToken } = generateTokens(user);
+
+    // Save refresh token
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 7);
+
+    // Clean up expired refresh tokens
+    user.refreshTokens = user.refreshTokens.filter(
+      (rt) => rt.expiresAt > new Date()
+    );
+
+    user.refreshTokens.push({
+      token: refreshToken,
+      createdAt: new Date(),
+      expiresAt: expiresAt,
+      deviceInfo: req.headers["user-agent"] || "Unknown device",
+    });
+
+    // Limit to 5 active sessions
+    if (user.refreshTokens.length > 5) {
+      user.refreshTokens = user.refreshTokens.slice(-5);
+    }
+
+    await user.save();
+
+    res.json({
+      token: jwt_accessToken,
+      refreshToken: refreshToken,
+      user: {
+        _id: user._id,
+        username: user.username,
+        email: user.email,
+        avatar_url: user.avatar_url,
+      },
+    });
+  } catch (err) {
+    console.error("Social auth error:", err);
+    res
+      .status(500)
+      .json({ message: err.message || "Social authentication failed" });
+  }
+});
+
 router.get("/me", authenticateToken, async (req, res) => {
   try {
     const user = await User.findById(req.user._id).select("-password");

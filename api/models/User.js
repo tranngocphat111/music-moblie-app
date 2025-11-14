@@ -36,6 +36,18 @@ const UserSchema = new Schema(
     playlists: [PlaylistSchema], // Mảng chứa các playlist
     favorite_songs: [SongSchema], // Mảng chứa các bài hát yêu thích
     listen_history: [ListenHistorySchema], // Mảng chứa lịch sử nghe
+    socialAuth: {
+      google: {
+        id: String,
+        accessToken: String,
+        connectedAt: Date,
+      },
+      facebook: {
+        id: String,
+        accessToken: String,
+        connectedAt: Date,
+      },
+    }, // Social authentication providers
     refreshTokens: [
       {
         token: String,
