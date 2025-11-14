@@ -2,7 +2,7 @@ import { COLORS } from "@/constants/Colors";
 import { useAudio } from "@/contexts/AudioContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSongsCatalog } from "@/contexts/SongsCatalogContext";
-import { Feather, Ionicons } from "@expo/vector-icons";
+import { Feather } from "@expo/vector-icons";
 import { useState } from "react";
 import type { Song } from "@/types";
 import {
@@ -32,16 +32,16 @@ const styles = StyleSheet.create({
     borderLeftColor: "#1DB954",
   },
   trendingBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: "#1DB954",
     justifyContent: "center",
     alignItems: "center",
     marginRight: 12,
   },
   trendingNumber: {
-    fontSize: 16,
+    fontSize: 12,
     fontWeight: "800",
     color: "#fff",
   },
@@ -63,9 +63,6 @@ const styles = StyleSheet.create({
   songArtist: {
     fontSize: 14,
     color: COLORS.secondaryText,
-  },
-  trendingIcon: {
-    marginRight: 8,
   },
 });
 
@@ -123,12 +120,6 @@ const TopTrending: React.FC = () => {
               {item.artist?.name ?? "Unknown Artist"}
             </Text>
           </View>
-          <Ionicons 
-            name="trending-up" 
-            size={20} 
-            color="#1DB954" 
-            style={styles.trendingIcon}
-          />
           <TouchableOpacity onPress={(e) => handleOptionsPress(item, e)}>
             <Feather
               name="more-horizontal"

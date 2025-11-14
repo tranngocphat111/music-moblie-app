@@ -48,27 +48,24 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   selectedSongItem: {
-    backgroundColor: "rgba(255, 255, 255, 0.1)",
-  },
-  songIndex: {
-    fontSize: 16,
-    color: COLORS.secondaryText,
-    width: 30,
+    backgroundColor: "rgba(29, 185, 84, 0.15)",
+    borderLeftWidth: 3,
+    borderLeftColor: "#1DB954",
   },
   songImage: {
-    width: 40,
-    height: 40,
+    width: 56,
+    height: 56,
     borderRadius: 8,
     marginRight: 12,
   },
   songTextContainer: {
     flex: 1,
-    marginRight: 12,
   },
   songTitle: {
     fontSize: 16,
+    fontWeight: "600",
     color: COLORS.primaryText,
-    fontWeight: "500",
+    marginBottom: 4,
   },
   songArtist: {
     fontSize: 14,
@@ -167,7 +164,7 @@ const RecentlyMusic: React.FC = () => {
   if (isLoading) {
     return (
       <View style={styles.sectionContainer}>
-        <SectionHeader title="Recently Music" onViewAll={() => router.push("/history/index")} />
+        <SectionHeader title="Recently Music" onViewAll={() => router.push("/history")} />
         <ActivityIndicator
           size="large"
           color={COLORS.accent}
@@ -183,7 +180,7 @@ const RecentlyMusic: React.FC = () => {
 
   return (
     <View style={styles.sectionContainer}>
-      <SectionHeader title="Recently Music" onViewAll={() => router.push("/history/index")} />
+      <SectionHeader title="Recently Music" onViewAll={() => router.push("/history")} />
 
       {history.map((item, index) => {
         return (
@@ -195,7 +192,6 @@ const RecentlyMusic: React.FC = () => {
             ]}
             onPress={() => handlePlaySong(item, index)}
           >
-            <Text style={styles.songIndex}>{`${index + 1}`}</Text>
             <Image source={{ uri: item.image_url }} style={styles.songImage} />
             <View style={styles.songTextContainer}>
               <Text style={styles.songTitle} numberOfLines={1}>

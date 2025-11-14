@@ -8,9 +8,10 @@ import {
   Image,
   ActivityIndicator,
   Alert,
+  TextInput,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, Feather } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { API_URL } from "@/constants/Api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -19,6 +20,7 @@ import { useSongsCatalog } from "@/contexts/SongsCatalogContext";
 import type { Song } from "@/types";
 import NowPlayingBar from "@/components/home/NowPlayingBar";
 import TabBar from "@/components/home/TabBar";
+import { COLORS } from "@/constants/Colors";
 
 interface HistoryItem {
   song_id: number;
@@ -33,7 +35,9 @@ interface HistoryItem {
 
 export default function HistoryScreen() {
   const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [filteredHistory, setFilteredHistory] = useState<HistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
   const { user } = useAuth();
   const audio = useAudio();
   const { songsMap } = useSongsCatalog();
@@ -44,6 +48,22 @@ export default function HistoryScreen() {
     }
   }, [user?.email, songsMap]);
 
+  useEffect(() => {
+    // Filter history when search query changes
+    if (searchQuery.trim() === "") {
+      setFilteredHistory(history);
+    } else {
+      const filtered = history.filter((item) => {
+        const query = searchQuery.toLowerCase();
+        return (
+          item.title.toLowerCase().includes(query) ||
+          item.artist.toLowerCase().includes(query)
+        );
+      });
+      setFilteredHistory(filtered);
+    }
+  }, [searchQuery, history]);
+
   const loadHistory = async () => {
     try {
       const response = await fetch(
@@ -52,6 +72,7 @@ export default function HistoryScreen() {
       if (response.ok) {
         const data = await response.json();
         setHistory(data);
+        setFilteredHistory(data);
       }
     } catch (error) {
       console.error("Error loading history:", error);
@@ -77,6 +98,8 @@ export default function HistoryScreen() {
               );
               if (response.ok) {
                 setHistory([]);
+                setFilteredHistory([]);
+                setSearchQuery("");
                 Alert.alert("Success", "History cleared!");
               }
             } catch (error) {
@@ -140,8 +163,6 @@ export default function HistoryScreen() {
         style={[styles.historyItem, isCurrentSong && styles.selectedHistoryItem]}
         onPress={() => handlePlaySong(item, index)}
       >
-        <Text style={styles.indexNumber}>{index + 1}</Text>
-        
         {imageUri ? (
           <Image source={{ uri: imageUri }} style={styles.songImage} />
         ) : (
@@ -154,15 +175,18 @@ export default function HistoryScreen() {
           <Text style={styles.songTitle} numberOfLines={1}>
             {item.title}
           </Text>
-          <Text style={styles.songArtist} numberOfLines={1}>
-            {item.artist || "Unknown Artist"}
-          </Text>
+          <View style={styles.artistRow}>
+            <Text style={styles.songArtist} numberOfLines={1}>
+              {item.artist || "Unknown Artist"}
+            </Text>
+            <Text style={styles.dotSeparator}>•</Text>
+            <Text style={styles.timeText}>{formatDate(item.listened_at)}</Text>
+          </View>
         </View>
 
-        <View style={styles.rightSection}>
-          <Text style={styles.timeText}>{formatDate(item.listened_at)}</Text>
-          <Ionicons name="ellipsis-horizontal" size={20} color="#888" />
-        </View>
+        <TouchableOpacity style={styles.moreButton}>
+          <Feather name="more-horizontal" size={24} color={COLORS.primaryText} />
+        </TouchableOpacity>
       </TouchableOpacity>
     );
   };
@@ -193,12 +217,31 @@ export default function HistoryScreen() {
           )}
         </View>
 
-        {/* Stats */}
+        {/* Search Bar */}
         {history.length > 0 && (
+          <View style={styles.searchContainer}>
+            <Ionicons name="search" size={20} color="#888" style={styles.searchIcon} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search in history..."
+              placeholderTextColor="#888"
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setSearchQuery("")} style={styles.clearSearchButton}>
+                <Ionicons name="close-circle" size={20} color="#888" />
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+
+        {/* Stats */}
+        {filteredHistory.length > 0 && (
           <View style={styles.statsContainer}>
             <Ionicons name="time-outline" size={20} color="#1DB954" />
             <Text style={styles.statsText}>
-              {history.length} song{history.length !== 1 ? "s" : ""} played
+              {searchQuery ? `${filteredHistory.length} result${filteredHistory.length !== 1 ? "s" : ""}` : `${history.length} song${history.length !== 1 ? "s" : ""} played`}
             </Text>
           </View>
         )}
@@ -212,9 +255,17 @@ export default function HistoryScreen() {
               Songs you play will appear here
             </Text>
           </View>
+        ) : filteredHistory.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Ionicons name="search-outline" size={80} color="#444" />
+            <Text style={styles.emptyTitle}>No Results Found</Text>
+            <Text style={styles.emptySubtitle}>
+              Try a different search term
+            </Text>
+          </View>
         ) : (
           <FlatList
-            data={history}
+            data={filteredHistory}
             renderItem={renderHistoryItem}
             keyExtractor={(item, index) => `history-${item.song_id}-${index}`}
             contentContainerStyle={styles.listContent}
@@ -264,6 +315,28 @@ const styles = StyleSheet.create({
   clearButton: {
     padding: 4,
   },
+  searchContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#282828",
+    borderRadius: 12,
+    marginHorizontal: 16,
+    marginVertical: 12,
+    paddingHorizontal: 12,
+    height: 48,
+  },
+  searchIcon: {
+    marginRight: 8,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 16,
+    color: "#fff",
+    paddingVertical: 8,
+  },
+  clearSearchButton: {
+    padding: 4,
+  },
   statsContainer: {
     flexDirection: "row",
     alignItems: "center",
@@ -293,13 +366,6 @@ const styles = StyleSheet.create({
     borderLeftWidth: 3,
     borderLeftColor: "#1DB954",
   },
-  indexNumber: {
-    fontSize: 16,
-    color: "#888",
-    fontWeight: "600",
-    width: 32,
-    textAlign: "center",
-  },
   songImage: {
     width: 56,
     height: 56,
@@ -321,17 +387,26 @@ const styles = StyleSheet.create({
     color: "#fff",
     marginBottom: 4,
   },
+  artistRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
   songArtist: {
     fontSize: 14,
     color: "#b3b3b3",
+    flexShrink: 1,
   },
-  rightSection: {
-    alignItems: "flex-end",
-    gap: 4,
+  dotSeparator: {
+    fontSize: 14,
+    color: "#666",
   },
   timeText: {
     fontSize: 12,
     color: "#888",
+  },
+  moreButton: {
+    padding: 8,
   },
   emptyContainer: {
     flex: 1,
