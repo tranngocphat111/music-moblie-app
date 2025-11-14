@@ -8,6 +8,8 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { API_URL } from "@/constants/Api";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 type RepeatMode = "off" | "all" | "one";
 
@@ -67,6 +69,12 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
   const playlistRef = useRef<Song[]>(playlist);
   const currentSongRef = useRef<Song | null>(currentSong);
   const isShuffleOnRef = useRef<boolean>(isShuffleOn);
+  
+  // Debounce timer for saving history
+  const saveHistoryTimerRef = useRef<NodeJS.Timeout | null>(null);
+  
+  // Lock to prevent multiple simultaneous playback attempts (FIX: Prevent audio overlap)
+  const isLoadingRef = useRef<boolean>(false);
 
   // Update refs when state changes
   useEffect(() => {
@@ -99,6 +107,12 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       if (soundRef.current) {
         soundRef.current.unloadAsync().catch(() => {});
         soundRef.current = null;
+      }
+      
+      // cleanup pending history save timer
+      if (saveHistoryTimerRef.current) {
+        clearTimeout(saveHistoryTimerRef.current);
+        saveHistoryTimerRef.current = null;
       }
     };
   }, []);
@@ -155,6 +169,12 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const playSong = async (song: Song, index = 0, playlistParam?: Song[]) => {
     try {
+      // 🔒 LOCK: Prevent spam clicking - if already loading, ignore this request
+      if (isLoadingRef.current) {
+        console.log("⚠️ Already loading a song, ignoring spam click");
+        return;
+      }
+      
       await ensureAudioMode();
 
       // If same song is playing, just update the metadata
@@ -168,6 +188,10 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
         }
         return;
       }
+
+      // 🔒 Set loading flag to prevent concurrent loads
+      isLoadingRef.current = true;
+      console.log("🔒 Loading song:", song.title);
 
       // Stop and unload previous song
       await stopPlayback();
@@ -217,15 +241,70 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       setPositionMillis(0);
       setCurrentLyricIndex(-1);
       
+      // Save to listen history
+      saveToHistory(song);
+      
       if (playlistParam) {
         setPlaylist(playlistParam);
         // Create queue when new playlist is provided
         createQueue(song, playlistParam);
       }
+      
+      // 🔓 Unlock after successfully loading
+      isLoadingRef.current = false;
+      console.log("✅ Song loaded successfully");
     } catch (err) {
       console.error("playSong error", err);
       await stopPlayback();
+      // 🔓 Unlock even on error
+      isLoadingRef.current = false;
     }
+  };
+
+  // Helper function to save to listen history (with debounce)
+  const saveToHistory = async (song: Song) => {
+    // Clear any pending save
+    if (saveHistoryTimerRef.current) {
+      clearTimeout(saveHistoryTimerRef.current);
+    }
+
+    // Debounce: Wait 2 seconds before actually saving
+    // This prevents multiple rapid saves when user switches songs quickly
+    saveHistoryTimerRef.current = setTimeout(async () => {
+      try {
+        const userEmail = await AsyncStorage.getItem("userEmail");
+        if (!userEmail) {
+          console.log("⚠️ No user email found, skipping history save");
+          return;
+        }
+
+        console.log("💾 Saving to history:", song.title, "for user:", userEmail);
+        
+        const response = await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/history`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            song_id: song.song_id,
+            title: song.title,
+            artist: song.artist?.name || "Unknown Artist",
+            image_url: song.image_url || "",
+            audio_url: song.audio_url || "",
+            duration: song.duration || 0,
+            lyric: song.lyric || [],
+          }),
+        });
+
+        if (response.ok) {
+          const result = await response.json();
+          console.log("✅ History saved successfully, total items:", result.length);
+        } else {
+          const errorText = await response.text();
+          console.error("❌ Failed to save history:", response.status, errorText);
+        }
+      } catch (error) {
+        console.error("💥 Error saving to history:", error);
+      }
+    }, 2000); // 2 seconds debounce (increased from 1s to avoid conflicts)
   };
 
   // Helper function to create queue
@@ -357,6 +436,15 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
   // Helper function to load and play song without recreating queue
   const loadAndPlaySong = async (song: Song, index: number) => {
     try {
+      // 🔒 LOCK: Prevent spam clicking during auto-play (next/previous)
+      if (isLoadingRef.current) {
+        console.log("⚠️ Already loading a song, skipping");
+        return;
+      }
+      
+      isLoadingRef.current = true;
+      console.log("🔒 Loading next/prev song:", song.title);
+      
       await ensureAudioMode();
       
       // Stop and unload previous song
@@ -410,8 +498,17 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       setIsPlaying(true);
       setPositionMillis(0);
       setCurrentLyricIndex(-1);
+      
+      // Save to history when song is loaded and playing
+      saveToHistory(song);
+      
+      // 🔓 Unlock after successfully loading
+      isLoadingRef.current = false;
+      console.log("✅ Next/prev song loaded successfully");
     } catch (err) {
       console.error("loadAndPlaySong error", err);
+      // 🔓 Unlock even on error
+      isLoadingRef.current = false;
     }
   };
 
@@ -436,6 +533,8 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
         console.error("Error stopping playback:", error);
       }
     }
+    // Reset loading flag when stopping
+    isLoadingRef.current = false;
   };
 
   const seekTo = async (millis: number) => {

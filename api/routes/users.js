@@ -1,7 +1,8 @@
+// routes/users.js
 const express = require("express");
 const router = express.Router();
 require("dotenv").config();
-const User = require("../models/User");
+const User = require("../models/User"); // <-- 1. Import model
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const authenticateToken = require("../middleware/auth");
@@ -9,15 +10,15 @@ const {
   sendResetPasswordEmail,
   sendWelcomeEmail,
   sendPasswordChangedEmail,
-} = require("../services/sendgridService");
+} = require("../services/emailService");
 const JWT_SECRET = process.env.JWT_SECRET;
 const REFRESH_TOKEN_SECRET =
   process.env.REFRESH_TOKEN_SECRET || JWT_SECRET + "_refresh";
 
 // Helper function to find user by user_id or email
 const findUserByIdentifier = async (identifier) => {
-  return await User.findOne({
-    $or: [{ user_id: identifier }, { email: identifier }],
+  return await User.findOne({ 
+    $or: [{ user_id: identifier }, { email: identifier }] 
   });
 };
 
@@ -26,13 +27,13 @@ const generateTokens = (user) => {
   const accessToken = jwt.sign(
     { _id: user._id, username: user.username, email: user.email },
     JWT_SECRET,
-    { expiresIn: "15m" }
+    { expiresIn: "15m" } // Short-lived access token
   );
 
   const refreshToken = jwt.sign(
     { _id: user._id, email: user.email },
     REFRESH_TOKEN_SECRET,
-    { expiresIn: "7d" }
+    { expiresIn: "7d" } // Long-lived refresh token
   );
 
   return { accessToken, refreshToken };
@@ -690,34 +691,31 @@ router.post("/:userId/playlists/:playlistId/songs", async (req, res) => {
 });
 
 // Remove song from playlist
-router.delete(
-  "/:userId/playlists/:playlistId/songs/:songId",
-  async (req, res) => {
-    try {
-      const user = await User.findOne({ user_id: req.params.userId });
-      if (!user) {
-        return res.status(404).json({ message: "User not found" });
-      }
-
-      const playlist = user.playlists.find(
-        (p) => p.playlist_id === parseInt(req.params.playlistId)
-      );
-
-      if (!playlist) {
-        return res.status(404).json({ message: "Playlist not found" });
-      }
-
-      playlist.songs = playlist.songs.filter(
-        (s) => s.song_id !== parseInt(req.params.songId)
-      );
-
-      await user.save();
-      res.json(playlist);
-    } catch (err) {
-      res.status(500).json({ message: err.message });
+router.delete("/:userId/playlists/:playlistId/songs/:songId", async (req, res) => {
+  try {
+    const user = await findUserByIdentifier(req.params.userId);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
     }
+
+    const playlist = user.playlists.find(
+      (p) => p.playlist_id === parseInt(req.params.playlistId)
+    );
+
+    if (!playlist) {
+      return res.status(404).json({ message: "Playlist not found" });
+    }
+
+    playlist.songs = playlist.songs.filter(
+      (s) => s.song_id !== parseInt(req.params.songId)
+    );
+
+    await user.save();
+    res.json(playlist);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
   }
-);
+});
 
 // Delete playlist
 router.delete("/:userId/playlists/:playlistId", async (req, res) => {
@@ -765,62 +763,115 @@ router.patch("/:userId/playlists/:playlistId", async (req, res) => {
   }
 });
 
-// Batch update playlists - add/remove song from multiple playlists
-router.post("/:userId/playlists/batch-update", async (req, res) => {
+// ============== LISTEN HISTORY ROUTES ==============
+
+// Add song to listen history with ATOMIC operation (NO version conflict)
+router.post("/:userId/history", async (req, res) => {
+  try {
+    const { song_id, title, artist, image_url, audio_url, duration, lyric } = req.body;
+    const parsedSongId = parseInt(song_id);
+
+    console.log(`💾 Saving history for user: ${req.params.userId}, song: ${title}`);
+
+    // Use ATOMIC findOneAndUpdate to avoid version conflicts completely
+    const user = await User.findOneAndUpdate(
+      { 
+        $or: [
+          { user_id: req.params.userId }, 
+          { email: req.params.userId }
+        ] 
+      },
+      [
+        {
+          $set: {
+            // Remove duplicate song_id from existing history
+            listen_history: {
+              $concatArrays: [
+                [
+                  {
+                    song_id: parsedSongId,
+                    title: title,
+                    artist: artist || "Unknown Artist",
+                    image_url: image_url || "",
+                    audio_url: audio_url || "",
+                    duration: duration || 0,
+                    lyric: lyric || [],
+                    listened_at: new Date()
+                  }
+                ],
+                {
+                  $slice: [
+                    {
+                      $filter: {
+                        input: { $ifNull: ["$listen_history", []] },
+                        as: "item",
+                        cond: { $ne: ["$$item.song_id", parsedSongId] }
+                      }
+                    },
+                    99  // Keep only 99 old items (+ 1 new = 100 total)
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      { 
+        new: true,  // Return updated document
+        runValidators: true
+      }
+    );
+
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    console.log(`✅ History saved successfully, total items: ${user.listen_history.length}`);
+    return res.status(201).json(user.listen_history);
+    
+  } catch (err) {
+    console.error("❌ Error saving history:", err);
+    return res.status(500).json({ 
+      message: "Failed to save history",
+      error: err.message 
+    });
+  }
+});
+
+// Get listen history
+router.get("/:userId/history", async (req, res) => {
   try {
     const user = await findUserByIdentifier(req.params.userId);
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
 
-    const { playlistIdsToAdd, playlistIdsToRemove, song } = req.body;
-
-    if (!song || !song.song_id) {
-      return res.status(400).json({ message: "Song data is required" });
+    // Initialize listen_history if it doesn't exist (for new users)
+    if (!user.listen_history) {
+      user.listen_history = [];
     }
 
-    // Add song to specified playlists
-    if (playlistIdsToAdd && Array.isArray(playlistIdsToAdd)) {
-      playlistIdsToAdd.forEach((playlistId) => {
-        const playlist = user.playlists.find(
-          (p) => p.playlist_id === playlistId
-        );
-        if (playlist) {
-          // Check if song already exists
-          const exists = playlist.songs.some((s) => s.song_id === song.song_id);
-          if (!exists) {
-            playlist.songs.push({
-              song_id: song.song_id,
-              title: song.title,
-              image_url: song.image_url,
-              artist: song.artist,
-              duration: song.duration,
-              audio_url: song.audio_url,
-            });
-          }
-        }
-      });
+    const limit = parseInt(req.query.limit) || user.listen_history.length;
+    const history = user.listen_history.slice(0, limit);
+
+    res.json(history);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Clear listen history
+router.delete("/:userId/history", async (req, res) => {
+  try {
+    const user = await findUserByIdentifier(req.params.userId);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
     }
 
-    // Remove song from specified playlists
-    if (playlistIdsToRemove && Array.isArray(playlistIdsToRemove)) {
-      playlistIdsToRemove.forEach((playlistId) => {
-        const playlist = user.playlists.find(
-          (p) => p.playlist_id === playlistId
-        );
-        if (playlist) {
-          playlist.songs = playlist.songs.filter(
-            (s) => s.song_id !== song.song_id
-          );
-        }
-      });
-    }
-
+    user.listen_history = [];
     await user.save();
-    res.json({
-      message: "Playlists updated successfully",
-      playlists: user.playlists,
-    });
+    
+    res.json({ message: "History cleared successfully" });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

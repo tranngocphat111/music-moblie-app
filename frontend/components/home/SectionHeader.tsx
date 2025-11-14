@@ -31,13 +31,19 @@ const styles = StyleSheet.create({
   },
 });
 
-const SectionHeader: React.FC<SectionHeaderProps> = ({ title }) => (
+const SectionHeader: React.FC<SectionHeaderProps> = ({ title, onViewAll }) => (
   <View style={styles.sectionHeaderContainer}>
     <Text style={styles.sectionTitle}>{title}</Text>
-    <TouchableOpacity style={styles.viewAllButton} activeOpacity={0.7}>
-      <Text style={styles.sectionViewAll}>View all</Text>
-      <Ionicons name="chevron-forward" size={16} color={COLORS.secondaryText} />
-    </TouchableOpacity>
+    {onViewAll && (
+      <TouchableOpacity 
+        style={styles.viewAllButton} 
+        activeOpacity={0.7}
+        onPress={onViewAll}
+      >
+        <Text style={styles.sectionViewAll}>View all</Text>
+        <Ionicons name="chevron-forward" size={16} color={COLORS.secondaryText} />
+      </TouchableOpacity>
+    )}
   </View>
 );
 

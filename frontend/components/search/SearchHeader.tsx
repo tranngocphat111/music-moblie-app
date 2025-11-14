@@ -1,5 +1,5 @@
-import { SearchHeaderProps } from '@/types/search';
-import React, { useEffect, useRef } from 'react';
+import { SearchHeaderProps } from "@/types/search";
+import React, { useEffect, useRef } from "react";
 import {
   Animated,
   Keyboard,
@@ -7,9 +7,9 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  View
-} from 'react-native';
-
+  View,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 
 const SearchHeader = ({
   searchQuery,
@@ -39,20 +39,25 @@ const SearchHeader = ({
 
   const borderColor = focusAnimation.interpolate({
     inputRange: [0, 1],
-    outputRange: ['rgba(255, 255, 255, 0.08)', 'rgba(255, 255, 255, 0.2)'],
+    outputRange: ["rgba(255, 255, 255, 0.08)", "rgba(255, 255, 255, 0.2)"],
   });
 
   return (
     <View style={styles.header}>
-      <Animated.View 
+      <Animated.View
         style={[
           styles.searchContainer,
           {
             borderColor,
-          }
+          },
         ]}
       >
-        <Text style={styles.searchIcon}>🔍</Text>
+        <Ionicons
+          name="search"
+          size={20}
+          color="#666"
+          style={styles.searchIcon}
+        />
         <TextInput
           style={styles.searchInput}
           placeholder="Search songs, artists, albums..."
@@ -65,7 +70,7 @@ const SearchHeader = ({
           returnKeyType="search"
         />
         {searchQuery.length > 0 && (
-          <TouchableOpacity 
+          <TouchableOpacity
             onPress={() => setSearchQuery("")}
             style={styles.clearButton}
           >
@@ -73,18 +78,18 @@ const SearchHeader = ({
           </TouchableOpacity>
         )}
       </Animated.View>
-    
-        <TouchableOpacity
-          onPress={() => {
-            Keyboard.dismiss();
-            setIsFocused(false);
-            if (onCancel) {
-              onCancel();
-            }
-          }}
-        >
-          <Text style={styles.cancelButton}>Cancel</Text>
-        </TouchableOpacity>
+
+      <TouchableOpacity
+        onPress={() => {
+          Keyboard.dismiss();
+          setIsFocused(false);
+          if (onCancel) {
+            onCancel();
+          }
+        }}
+      >
+        <Text style={styles.cancelButton}>Cancel</Text>
+      </TouchableOpacity>
     </View>
   );
 };
@@ -108,9 +113,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   searchIcon: {
-    fontSize: 18,
     marginRight: 10,
-    opacity: 0.6,
   },
   searchInput: {
     flex: 1,
@@ -121,14 +124,14 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: "rgba(255, 255, 255, 0.1)",
+    justifyContent: "center",
+    alignItems: "center",
   },
   clearButtonText: {
     color: "#fff",
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: "600",
   },
   cancelButton: {
     color: "#fff",

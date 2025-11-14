@@ -1,9 +1,12 @@
 import { COLORS } from "@/constants/Colors";
 import { useAudio } from "@/contexts/AudioContext";
 import { useAuth } from "@/contexts/AuthContext";
-import { useFetchSongs } from "@/hooks/useFetchSongs";
+import { useSongsCatalog } from "@/contexts/SongsCatalogContext";
+import { API_URL } from "@/constants/Api";
 import { Feather } from "@expo/vector-icons";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { router } from "expo-router";
+import type { Song } from "@/types";
 import {
     ActivityIndicator,
     Alert,
@@ -15,6 +18,17 @@ import {
 } from "react-native";
 import { SongOptionsMenu } from "./SongOptionsMenu";
 import SectionHeader from "./SectionHeader";
+
+interface HistoryItem {
+  song_id: number;
+  title: string;
+  artist: string;
+  image_url: string;
+  audio_url: string;
+  duration: number;
+  lyric: Array<{ time: number; text: string }>;
+  listened_at: Date;
+}
 
 const styles = StyleSheet.create({
   sectionContainer: {
@@ -34,27 +48,24 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   selectedSongItem: {
-    backgroundColor: "rgba(255, 255, 255, 0.1)",
-  },
-  songIndex: {
-    fontSize: 16,
-    color: COLORS.secondaryText,
-    width: 30,
+    backgroundColor: "rgba(29, 185, 84, 0.15)",
+    borderLeftWidth: 3,
+    borderLeftColor: "#1DB954",
   },
   songImage: {
-    width: 40,
-    height: 40,
+    width: 56,
+    height: 56,
     borderRadius: 8,
     marginRight: 12,
   },
   songTextContainer: {
     flex: 1,
-    marginRight: 12,
   },
   songTitle: {
     fontSize: 16,
+    fontWeight: "600",
     color: COLORS.primaryText,
-    fontWeight: "500",
+    marginBottom: 4,
   },
   songArtist: {
     fontSize: 14,
@@ -63,71 +74,150 @@ const styles = StyleSheet.create({
 });
 
 const RecentlyMusic: React.FC = () => {
-  const { songs, isLoading, error } = useFetchSongs();
+  const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const audio = useAudio();
   const { user } = useAuth();
-  const [selectedSong, setSelectedSong] = useState<any>(null);
+  const { songsMap } = useSongsCatalog();
+  const [selectedSong, setSelectedSong] = useState<Song | null>(null);
   const [showOptionsMenu, setShowOptionsMenu] = useState(false);
 
-  const handleOptionsPress = (song: any, e: any) => {
+  useEffect(() => {
+    if (user?.email && Object.keys(songsMap).length > 0) {
+      loadRecentHistory();
+    }
+  }, [user?.email, songsMap]);
+
+  const loadRecentHistory = async () => {
+    try {
+      console.log("📚 Loading recent history for:", user!.email);
+      const url = `${API_URL}/users/${encodeURIComponent(user!.email)}/history?limit=5`;
+      console.log("📍 URL:", url);
+      
+      const response = await fetch(url);
+      console.log("📡 Response status:", response.status);
+      
+      if (response.ok) {
+        const data = await response.json();
+        console.log("✅ History loaded:", data.length, "items");
+        
+        // Check if data is array and has items
+        if (Array.isArray(data) && data.length > 0) {
+          console.log("📝 First item:", JSON.stringify(data[0], null, 2));
+          setHistory(data);
+        } else {
+          console.log("ℹ️ No history found for new user");
+          setHistory([]);
+        }
+      } else {
+        const errorText = await response.text();
+        console.error("❌ Error response:", errorText);
+        // Set empty history for new users
+        setHistory([]);
+      }
+    } catch (error) {
+      console.error("💥 Error loading recent history:", error);
+      setHistory([]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleOptionsPress = (song: Song, e: any) => {
     e.stopPropagation();
-    console.log("Options pressed for song:", song.title);
-    console.log("User:", user);
-    console.log("User email:", user?.email);
-    
     if (!user || !user.email) {
       Alert.alert("Login Required", "Please login to use playlist features");
       return;
     }
-    
     setSelectedSong(song);
     setShowOptionsMenu(true);
   };
 
-  return (
-    <View style={styles.sectionContainer}>
-      <SectionHeader title="Recently Music" />
+  const handlePlaySong = async (item: HistoryItem, index: number) => {
+    const song: Song = {
+      _id: String(item.song_id),
+      song_id: item.song_id,
+      title: item.title,
+      image_url: item.image_url,
+      artist: { artist_id: 0, name: item.artist },
+      duration: item.duration,
+      audio_url: item.audio_url,
+      album: { album_id: 0, title: "", release_date: "" },
+      lyric: item.lyric || [],
+    };
 
-      {isLoading && (
+    const allSongs: Song[] = history.map((h) => ({
+      _id: String(h.song_id),
+      song_id: h.song_id,
+      title: h.title,
+      image_url: h.image_url,
+      artist: { artist_id: 0, name: h.artist },
+      duration: h.duration,
+      audio_url: h.audio_url,
+      album: { album_id: 0, title: "", release_date: "" },
+      lyric: h.lyric || [],
+    }));
+
+    await audio.playSong(song, index, allSongs);
+  };
+
+  if (isLoading) {
+    return (
+      <View style={styles.sectionContainer}>
+        <SectionHeader title="Recently Music" onViewAll={() => router.push("/history")} />
         <ActivityIndicator
           size="large"
           color={COLORS.accent}
           style={{ marginVertical: 20 }}
         />
-      )}
+      </View>
+    );
+  }
 
-      {error && (
-        <Text style={styles.errorText}>Error loading music: {error}</Text>
-      )}
+  if (history.length === 0) {
+    return null; // Don't show section if no history
+  }
 
-      {!isLoading &&
-        !error &&
-        songs.map((item, index) => (
+  return (
+    <View style={styles.sectionContainer}>
+      <SectionHeader title="Recently Music" onViewAll={() => router.push("/history")} />
+
+      {history.map((item, index) => {
+        return (
           <TouchableOpacity
-            key={`${item._id ?? item.song_id ?? index}`}
+            key={`history-${item.song_id}-${index}`}
             style={[
               styles.songItem,
               audio.currentSong?.song_id === item.song_id && styles.selectedSongItem,
             ]}
-            onPress={async () => {
-              try {
-                await audio.playSong(item, index, songs);
-              } catch (e) {
-                console.error("Failed to play song from RecentlyMusic", e);
-              }
-            }}
+            onPress={() => handlePlaySong(item, index)}
           >
-            <Text style={styles.songIndex}>{`${index + 1}`}</Text>
             <Image source={{ uri: item.image_url }} style={styles.songImage} />
             <View style={styles.songTextContainer}>
               <Text style={styles.songTitle} numberOfLines={1}>
                 {item.title}
               </Text>
               <Text style={styles.songArtist}>
-                {item.artist?.name ?? "Unknown Artist"}
+                {item.artist || "Unknown Artist"}
               </Text>
             </View>
-            <TouchableOpacity onPress={(e) => handleOptionsPress(item, e)}>
+            <TouchableOpacity onPress={(e) => {
+              e.stopPropagation();
+              const catalogSong = songsMap[String(item.song_id)];
+              if (catalogSong) {
+                handleOptionsPress({
+                  _id: String(item.song_id),
+                  song_id: item.song_id,
+                  title: item.title,
+                  image_url: item.image_url,
+                  artist: { artist_id: 0, name: item.artist },
+                  duration: item.duration,
+                  audio_url: item.audio_url,
+                  album: { album_id: 0, title: "", release_date: "" },
+                  lyric: catalogSong?.lyric || [],
+                }, e);
+              }
+            }}>
               <Feather
                 name="more-horizontal"
                 size={24}
@@ -135,7 +225,8 @@ const RecentlyMusic: React.FC = () => {
               />
             </TouchableOpacity>
           </TouchableOpacity>
-        ))}
+        );
+      })}
 
       {selectedSong && (
         <SongOptionsMenu

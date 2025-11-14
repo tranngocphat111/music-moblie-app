@@ -58,6 +58,7 @@ const NewAlbums: React.FC = () => {
   const { albums, isLoading, error: errorAlbums } = useFetchAlbums();
   const scrollX = useRef(new Animated.Value(0)).current;
   const flatListRef = useRef<FlatList>(null);
+  const currentScrollPosition = useRef(0);
 
   // Create infinite loop data by duplicating albums
   const infiniteAlbums = React.useMemo(() => {
@@ -78,6 +79,9 @@ const NewAlbums: React.FC = () => {
           offset: middleOffset,
           animated: false, // No animation for initial positioning
         });
+        // Set scrollX to match the actual scroll position
+        scrollX.setValue(middleOffset);
+        currentScrollPosition.current = middleOffset;
       }, 100);
     }
   }, [albums]);
@@ -87,19 +91,30 @@ const NewAlbums: React.FC = () => {
     const offsetX = event.nativeEvent.contentOffset.x;
     const totalWidth = albums.length * ITEM_WIDTH;
 
+    // Update current scroll position
+    currentScrollPosition.current = offsetX;
+
     // If scrolled past end of middle set, jump back to start of middle set
     if (offsetX >= totalWidth * 2) {
+      const newOffset = offsetX - totalWidth;
       flatListRef.current?.scrollToOffset({
-        offset: offsetX - totalWidth,
+        offset: newOffset,
         animated: false,
       });
+      // Update scrollX to match new position
+      scrollX.setValue(newOffset);
+      currentScrollPosition.current = newOffset;
     }
     // If scrolled before start of middle set, jump to end of middle set
     else if (offsetX <= 0) {
+      const newOffset = offsetX + totalWidth;
       flatListRef.current?.scrollToOffset({
-        offset: offsetX + totalWidth,
+        offset: newOffset,
         animated: false,
       });
+      // Update scrollX to match new position
+      scrollX.setValue(newOffset);
+      currentScrollPosition.current = newOffset;
     }
   };
 
@@ -158,7 +173,7 @@ const NewAlbums: React.FC = () => {
         return (
           <Animated.View
             style={{
-              transform: [{ scale }],
+              transform: [{ perspective: 1000 }, { scale }],
               opacity,
             }}
           >

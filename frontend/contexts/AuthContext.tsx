@@ -172,6 +172,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       await AsyncStorage.setItem("userToken", data.token);
       await AsyncStorage.setItem("userData", JSON.stringify(data.user));
+      await AsyncStorage.setItem("userEmail", data.user.email); // Save email for history
 
       if (data.refreshToken) {
         await AsyncStorage.setItem("refreshToken", data.refreshToken);
@@ -243,6 +244,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       await AsyncStorage.setItem("userToken", data.token);
       await AsyncStorage.setItem("userData", JSON.stringify(data.user));
+      await AsyncStorage.setItem("userEmail", data.user.email); // Save email for history
 
       if (data.refreshToken) {
         await AsyncStorage.setItem("refreshToken", data.refreshToken);

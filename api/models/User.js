@@ -10,7 +10,15 @@ const SongSchema = new Schema({
 const ListenHistorySchema = new Schema({
   song_id: Number,
   title: String,
-  listened_at: Date,
+  artist: String,
+  image_url: String,
+  audio_url: String,
+  duration: Number,
+  lyric: [{
+    time: Number,
+    text: String
+  }],
+  listened_at: { type: Date, default: Date.now },
 });
 
 const PlaylistSchema = new Schema({

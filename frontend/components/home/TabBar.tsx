@@ -16,27 +16,27 @@ const TabItem = ({ icon, label, route, isActive, isHome }: TabItemProps) => {
   const handlePress = () => {
     // Không làm gì nếu đã ở trang hiện tại
     if (isActive && !isHome) return;
-    if (isHome && route.includes('home')) return;
-    
+    if (isHome && route.includes("home")) return;
+
     // Dùng replace để không có animation slide
     router.replace(route as any);
   };
 
   return (
-    <TouchableOpacity 
-      style={styles.tabItem} 
+    <TouchableOpacity
+      style={styles.tabItem}
       onPress={handlePress}
       activeOpacity={0.7}
     >
-      <Ionicons 
-        name={icon} 
-        size={26} 
-        color={isHome || isActive ? COLORS.accent : COLORS.secondaryText} 
+      <Ionicons
+        name={icon}
+        size={26}
+        color={isHome || isActive ? COLORS.accent : COLORS.secondaryText}
       />
-      <Text 
+      <Text
         style={[
-          styles.tabLabel, 
-          { color: isHome || isActive ? COLORS.accent : COLORS.secondaryText }
+          styles.tabLabel,
+          { color: isHome || isActive ? COLORS.accent : COLORS.secondaryText },
         ]}
       >
         {label}
@@ -77,18 +77,20 @@ const TabBar: React.FC = () => {
   const pathname = usePathname();
 
   // Determine active tab based on current route
-  const isHomeActive = pathname.includes('/home');
-  const isSearchActive = pathname.includes('/search');
-  const isSongsActive = pathname.includes('/songs');
+  const isHomeActive = pathname.includes("/home");
+  const isSearchActive = pathname.includes("/search");
+  const isPlaylistsActive = pathname.includes('/playlists');
   const isAccountActive = pathname.includes('/account');
 
   return (
-    <View style={[
-      styles.tabBarContainer, 
-      { 
-        paddingBottom: Math.max(insets.bottom, 8)
-      }
-    ]}>
+    <View
+      style={[
+        styles.tabBarContainer,
+        {
+          paddingBottom: Math.max(insets.bottom, 8),
+        },
+      ]}
+    >
       <TabItem
         icon="home"
         label="Home"
@@ -99,14 +101,14 @@ const TabBar: React.FC = () => {
       <TabItem
         icon="search"
         label="Search"
-        route="/(modals)/search"
+        route="/search/search-screen"
         isActive={isSearchActive}
       />
       <TabItem
         icon="musical-notes"
-        label="Songs"
-        route="/songs/SongScreen"
-        isActive={isSongsActive}
+        label="Playlists"
+        route="/playlists"
+        isActive={isPlaylistsActive}
       />
       <TabItem
         icon="person"
