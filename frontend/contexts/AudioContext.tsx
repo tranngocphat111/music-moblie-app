@@ -8,6 +8,8 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { API_URL } from "@/constants/Api";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 type RepeatMode = "off" | "all" | "one";
 
@@ -217,6 +219,9 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       setPositionMillis(0);
       setCurrentLyricIndex(-1);
       
+      // Save to listen history
+      saveToHistory(song);
+      
       if (playlistParam) {
         setPlaylist(playlistParam);
         // Create queue when new playlist is provided
@@ -225,6 +230,43 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (err) {
       console.error("playSong error", err);
       await stopPlayback();
+    }
+  };
+
+  // Helper function to save to listen history
+  const saveToHistory = async (song: Song) => {
+    try {
+      const userEmail = await AsyncStorage.getItem("userEmail");
+      if (!userEmail) {
+        console.log("⚠️ No user email found, skipping history save");
+        return;
+      }
+
+      console.log("💾 Saving to history:", song.title, "for user:", userEmail);
+      
+      const response = await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/history`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          song_id: song.song_id,
+          title: song.title,
+          artist: song.artist?.name || "Unknown Artist",
+          image_url: song.image_url || "",
+          audio_url: song.audio_url || "",
+          duration: song.duration || 0,
+          lyric: song.lyric || [],
+        }),
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        console.log("✅ History saved successfully, total items:", result.length);
+      } else {
+        const errorText = await response.text();
+        console.error("❌ Failed to save history:", response.status, errorText);
+      }
+    } catch (error) {
+      console.error("💥 Error saving to history:", error);
     }
   };
 

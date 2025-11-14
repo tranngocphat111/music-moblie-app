@@ -43,6 +43,7 @@ export interface Song {
 // Kiểu dữ liệu cho Props
 export interface SectionHeaderProps {
   title: string;
+  onViewAll?: () => void;
 }
 
 export interface RecentlyMusicProps {

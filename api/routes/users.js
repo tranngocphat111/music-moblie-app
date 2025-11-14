@@ -665,4 +665,89 @@ router.patch("/:userId/playlists/:playlistId", async (req, res) => {
   }
 });
 
+// ============== LISTEN HISTORY ROUTES ==============
+
+// Add song to listen history
+router.post("/:userId/history", async (req, res) => {
+  try {
+    const user = await findUserByIdentifier(req.params.userId);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    const { song_id, title, artist, image_url, audio_url, duration, lyric } = req.body;
+
+    // Initialize listen_history if it doesn't exist
+    if (!user.listen_history) {
+      user.listen_history = [];
+    }
+
+    // Remove duplicate if already exists in history
+    user.listen_history = user.listen_history.filter(
+      (h) => h.song_id !== parseInt(song_id)
+    );
+
+    // Add to front of history with all song info
+    user.listen_history.unshift({
+      song_id: parseInt(song_id),
+      title,
+      artist: artist || "Unknown Artist",
+      image_url: image_url || "",
+      audio_url: audio_url || "",
+      duration: duration || 0,
+      lyric: lyric || [],
+      listened_at: new Date()
+    });
+
+    // Keep only last 100 items
+    if (user.listen_history.length > 100) {
+      user.listen_history = user.listen_history.slice(0, 100);
+    }
+
+    await user.save();
+    res.status(201).json(user.listen_history);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Get listen history
+router.get("/:userId/history", async (req, res) => {
+  try {
+    const user = await findUserByIdentifier(req.params.userId);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    // Initialize listen_history if it doesn't exist (for new users)
+    if (!user.listen_history) {
+      user.listen_history = [];
+    }
+
+    const limit = parseInt(req.query.limit) || user.listen_history.length;
+    const history = user.listen_history.slice(0, limit);
+
+    res.json(history);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Clear listen history
+router.delete("/:userId/history", async (req, res) => {
+  try {
+    const user = await findUserByIdentifier(req.params.userId);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    user.listen_history = [];
+    await user.save();
+    
+    res.json({ message: "History cleared successfully" });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 module.exports = router;

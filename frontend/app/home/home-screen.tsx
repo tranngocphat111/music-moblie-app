@@ -11,6 +11,7 @@ import NewAlbums from "@/components/home/NewAlbums";
 import NowPlayingBar from "@/components/home/NowPlayingBar";
 import RecentlyMusic from "@/components/home/RecentlyMusic";
 import SPTunesWeekly from "@/components/home/SPTunesWeekly";
+import TopTrending from "@/components/home/TopTrending";
 import TabBar from "@/components/home/TabBar";
 
 const styles = StyleSheet.create({
@@ -64,6 +65,7 @@ const HomeScreen: React.FC = () => {
         >
           <AppHeader />
           <NewAlbums />
+          <TopTrending />
           <SPTunesWeekly />
           <RecentlyMusic />
         </ScrollView>

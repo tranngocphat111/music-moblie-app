@@ -473,13 +473,15 @@ export default function PlaylistDetailScreen() {
                     </View>
                   </View>
                 ) : (
-                  <TouchableOpacity 
-                    style={styles.playlistNameContainer}
-                    onPress={() => setEditMode(true)}
-                  >
-                    <Text style={styles.playlistName}>{playlist.name}</Text>
-                    <Ionicons name="create-outline" size={20} color="#1DB954" style={styles.editIcon} />
-                  </TouchableOpacity>
+                  <View style={styles.playlistNameSection}>
+                    <TouchableOpacity 
+                      style={styles.playlistNameContainer}
+                      onPress={() => setEditMode(true)}
+                    >
+                      <Text style={styles.playlistName}>{playlist.name}</Text>
+                      <Ionicons name="create-outline" size={20} color="#1DB954" />
+                    </TouchableOpacity>
+                  </View>
                 )}
 
                 <View style={styles.statsContainer}>
@@ -589,56 +591,62 @@ const styles = StyleSheet.create({
   },
   playlistHeader: {
     alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 80,
-    paddingBottom: 32,
+    paddingHorizontal: 24,
+    paddingTop: 60,
+    paddingBottom: 24,
     minHeight: HEADER_HEIGHT,
+    justifyContent: "center",
   },
   playlistIconContainer: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
+    width: 110,
+    height: 110,
+    borderRadius: 55,
     justifyContent: "center",
     alignItems: "center",
-    marginBottom: 16,
+    marginBottom: 20,
     shadowColor: "#1DB954",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.5,
-    shadowRadius: 15,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.6,
+    shadowRadius: 20,
+    elevation: 10,
   },
   playlistIconBg: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: "rgba(29, 185, 84, 0.15)",
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+    backgroundColor: "rgba(29, 185, 84, 0.2)",
     justifyContent: "center",
     alignItems: "center",
-    borderWidth: 2,
+    borderWidth: 3,
     borderColor: "#1DB954",
+  },
+  playlistNameSection: {
+    width: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
   },
   playlistNameContainer: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    marginBottom: 12,
+    justifyContent: "center",
+    gap: 10,
   },
   playlistName: {
-    fontSize: 24,
-    fontWeight: "bold",
+    fontSize: 26,
+    fontWeight: "800",
     color: "#fff",
     textAlign: "center",
-  },
-  editIcon: {
-    marginTop: 2,
+    letterSpacing: 0.3,
   },
   statsContainer: {
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
-    marginTop: 20,
-    paddingTop: 16,
+    marginTop: 12,
+    paddingTop: 12,
     gap: 16,
+    width: "100%",
   },
   statItem: {
     flexDirection: "row",
@@ -680,16 +688,22 @@ const styles = StyleSheet.create({
   },
   editContainer: {
     width: "100%",
+    alignItems: "center",
     marginBottom: 12,
+    paddingHorizontal: 16,
   },
   editInput: {
     backgroundColor: "#282828",
-    borderRadius: 8,
-    padding: 12,
-    fontSize: 18,
+    borderRadius: 12,
+    padding: 14,
+    fontSize: 20,
     color: "#fff",
-    marginBottom: 12,
+    marginBottom: 16,
     textAlign: "center",
+    fontWeight: "600",
+    width: "100%",
+    borderWidth: 2,
+    borderColor: "#1DB954",
   },
   editButtons: {
     flexDirection: "row",
