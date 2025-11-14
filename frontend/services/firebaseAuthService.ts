@@ -7,9 +7,16 @@ import {
 import { auth } from "../config/firebaseConfig";
 import * as Google from "expo-auth-session/providers/google";
 import { makeRedirectUri } from "expo-auth-session";
+import { Platform } from "react-native";
 
-const GOOGLE_CLIENT_ID =
-  "314532593412-f92vj9itmdjabrui1on0hcr0t3doglu0.apps.googleusercontent.com";
+const GOOGLE_CONFIG = {
+  webClientId:
+    "314532593412-f92vj9itmdjabrui1on0hcr0t3doglu0.apps.googleusercontent.com",
+  iosClientId:
+    "314532593412-0ebvade5vkc7o3veklf5d52osutc83qk.apps.googleusercontent.com",
+  androidClientId:
+    "314532593412-cvnmepi4fqsvigr76ecl8gdjt9lvaa09.apps.googleusercontent.com",
+};
 
 export interface SocialAuthResult {
   user: {
@@ -22,6 +29,10 @@ export interface SocialAuthResult {
   credential: UserCredential;
 }
 
+/**
+ * Sign in with Google - Mobile/Expo Go
+ * Sử dụng expo-auth-session cho mobile
+ */
 export const signInWithGoogle = async (): Promise<SocialAuthResult> => {
   try {
     const redirectUri = makeRedirectUri({
@@ -30,7 +41,9 @@ export const signInWithGoogle = async (): Promise<SocialAuthResult> => {
     });
 
     const [request, response, promptAsync] = Google.useAuthRequest({
-      clientId: GOOGLE_CLIENT_ID,
+      clientId: GOOGLE_CONFIG.webClientId,
+      iosClientId: GOOGLE_CONFIG.iosClientId,
+      androidClientId: GOOGLE_CONFIG.androidClientId,
       redirectUri,
     });
 
@@ -65,12 +78,18 @@ export const signInWithGoogle = async (): Promise<SocialAuthResult> => {
   }
 };
 
+/**
+ * Sign in with Google - Web Platform
+ * Sử dụng signInWithPopup cho web
+ * CHỈ dùng khi chạy trên web browser
+ */
 export const signInWithGoogleWeb = async (): Promise<SocialAuthResult> => {
   try {
     const provider = new GoogleAuthProvider();
     provider.addScope("profile");
     provider.addScope("email");
 
+    // signInWithPopup chỉ hoạt động trên web
     const result = await signInWithPopup(auth, provider);
 
     return {
