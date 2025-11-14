@@ -93,11 +93,11 @@ router.post("/", async (req, res) => {
 
     const lowerMessage = message.toLowerCase();
 
-    // Detect search intent
+    // Detect search intent - More comprehensive patterns
     const searchPatterns = [
-      /tìm|search|find|play|phát|nghe/i,
-      /bài hát|song|nhạc|music/i,
-      /nghệ sĩ|artist|ca sĩ/i,
+      /tìm|search|find|play|phát|nghe|cho.*nghe|muốn nghe/i,
+      /bài hát|song|nhạc|music|bài/i,
+      /nghệ sĩ|artist|ca sĩ|singer/i,
       /album/i,
     ];
 
@@ -106,15 +106,16 @@ router.post("/", async (req, res) => {
     );
 
     if (isSearchQuery) {
-      // Extract search keywords
+      // Extract search keywords - Remove common words
       const keywords = message
         .replace(
-          /(tìm|search|find|play|phát|nghe|bài hát|song|nhạc|music|nghệ sĩ|artist|ca sĩ|album|của|by)/gi,
-          ""
+          /(tìm|search|find|play|phát|nghe|cho.*nghe|muốn nghe|bài hát|song|nhạc|music|nghệ sĩ|artist|ca sĩ|album|của|by|tôi|em|mình|cho|giúp|hãy|đi)/gi,
+          " "
         )
+        .replace(/\s+/g, " ")  // Remove multiple spaces
         .trim();
 
-      if (keywords) {
+      if (keywords && keywords.length > 1) {
         songs = await searchSongs(keywords);
         artists = await searchArtists(keywords);
         searchPerformed = true;
@@ -147,10 +148,22 @@ router.post("/", async (req, res) => {
       lowerMessage.includes("gợi ý") ||
       lowerMessage.includes("recommend") ||
       lowerMessage.includes("ngẫu nhiên") ||
-      lowerMessage.includes("random")
+      lowerMessage.includes("random") ||
+      lowerMessage.includes("hot") ||
+      lowerMessage.includes("trending") ||
+      lowerMessage.includes("hay nhất") ||
+      lowerMessage.includes("mới nhất")
     ) {
+      // Random recommendations for general queries
       songs = await getRandomSongs(5);
       contextData += "\n\nGợi ý bài hát:\n";
+      songs.forEach((song, idx) => {
+        contextData += `${idx + 1}. "${song.title}" - ${song.artist.name}\n`;
+      });
+    } else if (searchPerformed && songs.length === 0 && artists.length === 0) {
+      // No results found, suggest random songs
+      songs = await getRandomSongs(3);
+      contextData += "\n\nKhông tìm thấy kết quả chính xác. Dưới đây là một số gợi ý:\n";
       songs.forEach((song, idx) => {
         contextData += `${idx + 1}. "${song.title}" - ${song.artist.name}\n`;
       });
@@ -173,14 +186,17 @@ router.post("/", async (req, res) => {
 3. Cung cấp thông tin về nghệ sĩ và bài hát
 4. Trò chuyện thân thiện, tự nhiên bằng tiếng Việt
 
-Hãy trả lời ngắn gọn, thân thiện và hữu ích. Nếu có kết quả tìm kiếm, hãy giới thiệu cho người dùng một cách hấp dẫn.
+QUAN TRỌNG: 
+- Nếu có bài hát trong kết quả tìm kiếm, hãy giới thiệu ngắn gọn (1-2 câu) và NÓI rằng người dùng có thể BẤM VÀO bài hát để nghe.
+- Đừng chỉ liệt kê, hãy tạo hứng thú cho người dùng muốn nghe.
+- Trả lời ngắn gọn, không dài dòng.
 
 ${conversationContext}
 ${contextData}
 
 Câu hỏi của người dùng: ${message}
 
-Hãy trả lời một cách tự nhiên và hữu ích:`;
+Hãy trả lời một cách tự nhiên, hấp dẫn và khuyến khích người dùng nghe nhạc:`;
 
     // Generate AI response
     const result = await model.generateContent(systemPrompt);
