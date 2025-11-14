@@ -27,6 +27,15 @@ interface SignUpData {
   password: string;
 }
 
+interface SocialAuthData {
+  provider: "google" | "facebook";
+  providerId: string;
+  email: string;
+  name: string;
+  photoURL?: string;
+  accessToken: string;
+}
+
 interface AuthContextType {
   user: User | null;
   token: string | null;
@@ -35,6 +44,7 @@ interface AuthContextType {
   error: AuthError | null;
   signIn: (data: SignInData) => Promise<void>;
   signUp: (data: SignUpData) => Promise<void>;
+  socialAuth: (data: SocialAuthData) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -263,6 +273,89 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return signUp({ username: name, email, password });
   };
 
+  const socialAuth = async ({
+    provider,
+    providerId,
+    email,
+    name,
+    photoURL,
+    accessToken,
+  }: SocialAuthData) => {
+    try {
+      setIsLoading(true);
+      setError(null);
+
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("Timeout: Kết nối quá lâu")), 10000)
+      );
+
+      const fetchPromise = fetch(`${API_URL}/users/social-auth`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider,
+          providerId,
+          email,
+          username: name,
+          photoURL,
+          accessToken,
+        }),
+      });
+
+      const response = (await Promise.race([
+        fetchPromise,
+        timeoutPromise,
+      ])) as Response;
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+
+        switch (response.status) {
+          case 400:
+            throw new Error(errorData.message || "Dữ liệu không hợp lệ");
+          case 401:
+            throw new Error("Xác thực thất bại");
+          case 429:
+            throw new Error("Quá nhiều lần thử. Vui lòng thử lại sau");
+          case 500:
+          case 502:
+          case 503:
+            throw new Error("Lỗi server. Vui lòng thử lại sau");
+          default:
+            throw new Error(
+              errorData.message || `Đăng nhập ${provider} thất bại`
+            );
+        }
+      }
+
+      const data = await response.json();
+
+      if (!data.token || !data.user) {
+        throw new Error("Phản hồi từ server không hợp lệ");
+      }
+
+      await AsyncStorage.setItem("userToken", data.token);
+      await AsyncStorage.setItem("userData", JSON.stringify(data.user));
+
+      if (data.refreshToken) {
+        await AsyncStorage.setItem("refreshToken", data.refreshToken);
+        setRefreshToken(data.refreshToken);
+      }
+
+      setToken(data.token);
+      setUser(data.user);
+    } catch (error: any) {
+      const authError: AuthError = {
+        message: error.message || "Đăng nhập thất bại",
+        code: error.code,
+      };
+      setError(authError);
+      throw error;
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const logout = async () => {
     try {
       if (token && refreshToken) {
@@ -309,6 +402,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         error,
         signIn,
         signUp,
+        socialAuth,
         login,
         register,
         logout,

@@ -8,15 +8,18 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
+      "bundleIdentifier": "com.sptunes.musicmobileapp",
       "supportsTablet": true
     },
     "android": {
+      "package": "com.sptunes.musicmobileapp",
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false
     },
     "web": {
       "output": "static"
     },
+    
     "plugins": [
       "expo-router",
       [
