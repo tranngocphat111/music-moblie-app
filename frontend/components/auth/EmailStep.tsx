@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import {
   View,
   Text,
@@ -6,8 +6,10 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  Animated,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 
 type EmailStepProps = {
   onSubmit: (email: string) => void | Promise<void>;
@@ -20,6 +22,10 @@ export default function EmailStep({
 }: EmailStepProps) {
   const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState("");
+  const [focused, setFocused] = useState(false);
+
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+  const buttonScaleAnim = useRef(new Animated.Value(1)).current;
 
   const validateEmail = (email: string): boolean => {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -29,50 +35,101 @@ export default function EmailStep({
   const handleSubmit = () => {
     setEmailError("");
 
+    // Button animation
+    Animated.sequence([
+      Animated.timing(buttonScaleAnim, {
+        toValue: 0.95,
+        duration: 100,
+        useNativeDriver: true,
+      }),
+      Animated.timing(buttonScaleAnim, {
+        toValue: 1,
+        duration: 100,
+        useNativeDriver: true,
+      }),
+    ]).start();
+
     if (!email.trim()) {
-      setEmailError("Email là bắt buộc");
+      setEmailError("Email is required");
       return;
     }
 
     if (!validateEmail(email)) {
-      setEmailError("Email không hợp lệ");
+      setEmailError("Invalid email address");
       return;
     }
 
     onSubmit(email.trim().toLowerCase());
   };
 
+  const handleFocus = (isFocused: boolean) => {
+    setFocused(isFocused);
+    Animated.spring(scaleAnim, {
+      toValue: isFocused ? 1.02 : 1,
+      friction: 3,
+      useNativeDriver: true,
+    }).start();
+  };
+
   return (
     <View style={styles.form}>
-      <View style={styles.inputContainer}>
-        <Feather name="mail" size={20} color="#333" style={styles.inputIcon} />
-        <TextInput
-          style={[styles.input, emailError && styles.inputError]}
-          placeholder="E-Mail"
-          placeholderTextColor="#666"
-          keyboardType="email-address"
-          autoCapitalize="none"
-          value={email}
-          onChangeText={(text) => {
-            setEmail(text);
-            setEmailError("");
-          }}
-          editable={!isLoading}
-        />
-      </View>
+      <Animated.View
+        style={[styles.inputWrapper, { transform: [{ scale: scaleAnim }] }]}
+      >
+        <View
+          style={[
+            styles.inputContainer,
+            focused && styles.inputContainerFocused,
+            emailError && styles.inputError,
+          ]}
+        >
+          <View style={styles.iconContainer}>
+            <Feather
+              name="mail"
+              size={20}
+              color={focused ? "#1DB954" : "rgba(255,255,255,0.5)"}
+            />
+          </View>
+          <TextInput
+            style={styles.input}
+            placeholder="Email Address"
+            placeholderTextColor="rgba(255,255,255,0.4)"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            value={email}
+            onChangeText={(text) => {
+              setEmail(text);
+              setEmailError("");
+            }}
+            onFocus={() => handleFocus(true)}
+            onBlur={() => handleFocus(false)}
+            editable={!isLoading}
+          />
+        </View>
+      </Animated.View>
+
       {emailError ? <Text style={styles.errorText}>{emailError}</Text> : null}
 
-      <TouchableOpacity
-        style={[styles.button, isLoading && styles.buttonDisabled]}
-        onPress={handleSubmit}
-        disabled={isLoading}
-      >
-        {isLoading ? (
-          <ActivityIndicator color="#000" />
-        ) : (
-          <Text style={styles.buttonText}>SEND</Text>
-        )}
-      </TouchableOpacity>
+      <Animated.View style={{ transform: [{ scale: buttonScaleAnim }] }}>
+        <TouchableOpacity
+          onPress={handleSubmit}
+          disabled={isLoading}
+          activeOpacity={0.8}
+        >
+          <LinearGradient
+            colors={isLoading ? ["#4a4a4a", "#2a2a2a"] : ["#1DB954", "#1ed760"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={[styles.button, isLoading && styles.buttonDisabled]}
+          >
+            {isLoading ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.buttonText}>Send Reset Link</Text>
+            )}
+          </LinearGradient>
+        </TouchableOpacity>
+      </Animated.View>
     </View>
   );
 }
@@ -81,55 +138,65 @@ const styles = StyleSheet.create({
   form: {
     width: "100%",
   },
+  inputWrapper: {
+    marginBottom: 8,
+  },
   inputContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#EAEAEA",
-    borderRadius: 8,
-    paddingHorizontal: 15,
-    marginBottom: 15,
-    height: 50,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
-    elevation: 5,
+    backgroundColor: "rgba(255, 255, 255, 0.05)",
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    height: 56,
+    borderWidth: 2,
+    borderColor: "rgba(255, 255, 255, 0.1)",
   },
-  inputIcon: {
-    marginRight: 10,
+  inputContainerFocused: {
+    borderColor: "#1DB954",
+    backgroundColor: "rgba(29, 185, 84, 0.05)",
+  },
+  iconContainer: {
+    width: 40,
+    alignItems: "center",
+    justifyContent: "center",
   },
   input: {
     flex: 1,
     height: "100%",
-    color: "#000",
-    fontSize: 16,
+    color: "#fff",
+    fontSize: 15,
+    fontWeight: "500",
   },
   inputError: {
     borderColor: "#ff6b6b",
-    borderWidth: 1,
   },
   errorText: {
     color: "#ff6b6b",
-    fontSize: 12,
-    marginTop: -10,
-    marginBottom: 15,
-    marginLeft: 45,
+    fontSize: 13,
+    marginBottom: 16,
+    marginLeft: 4,
     fontWeight: "500",
   },
   button: {
-    backgroundColor: "#CFFC00",
-    paddingVertical: 18,
-    borderRadius: 30,
+    paddingVertical: 16,
+    borderRadius: 16,
     alignItems: "center",
-    marginTop: 10,
+    justifyContent: "center",
+    marginTop: 8,
+    shadowColor: "#1DB954",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 6,
   },
   buttonDisabled: {
-    backgroundColor: "#868686",
-    opacity: 0.7,
+    opacity: 0.5,
+    shadowOpacity: 0,
   },
   buttonText: {
-    color: "#000",
+    color: "#fff",
     fontSize: 16,
-    fontWeight: "bold",
+    fontWeight: "700",
+    letterSpacing: 0.5,
   },
 });

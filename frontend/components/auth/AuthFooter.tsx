@@ -28,14 +28,16 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
+    marginTop: 8,
   },
   footerText: {
-    color: "rgba(255,255,255,0.8)",
-    fontSize: 14,
+    color: "rgba(255, 255, 255, 0.6)",
+    fontSize: 15,
+    fontWeight: "400",
   },
   footerLink: {
-    color: "#CFFC00",
-    fontSize: 14,
-    fontWeight: "bold",
+    color: "#1DB954",
+    fontSize: 15,
+    fontWeight: "700",
   },
 });

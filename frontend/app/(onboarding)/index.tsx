@@ -1,49 +1,21 @@
 // app/onboarding.tsx
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef } from "react";
 import { View, FlatList, StyleSheet, ViewToken } from "react-native";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { slides, Slide } from "../../constants/slides";
 import OnboardingSlide from "../../components/onboarding/OnboardingSlide";
 import BottomControls from "../../components/onboarding/BottomControls";
 
-const ONBOARDING_KEY = "hasSeenOnboarding";
-
 export default function OnboardingScreen() {
   const [activeIndex, setActiveIndex] = useState(0);
-  const [hasSeenOnboarding, setHasSeenOnboarding] = useState<boolean | null>(
-    null
-  );
   const router = useRouter();
 
-  useEffect(() => {
-    const checkOnboarding = async () => {
-      try {
-        const value = await AsyncStorage.getItem(ONBOARDING_KEY);
-        if (value === "true") {
-          router.replace("/(auth)/sign-in");
-        } else {
-          setHasSeenOnboarding(false);
-        }
-      } catch (err) {
-        console.error("Lỗi đọc AsyncStorage:", err);
-        setHasSeenOnboarding(false);
-      }
-    };
-
-    checkOnboarding();
-  }, [router]);
-
-  const handleGetStarted = async () => {
-    try {
-      await AsyncStorage.setItem(ONBOARDING_KEY, "true");
-      router.replace("/(auth)/sign-in");
-    } catch (err) {
-      console.error("Lỗi lưu AsyncStorage:", err);
-      router.replace("/(auth)/sign-in");
-    }
+  const handleGetStarted = () => {
+    // Chỉ navigate đến sign-in, không lưu trạng thái
+    // Điều này cho phép onboarding hiển thị lại mỗi lần mở app
+    router.replace("/(auth)/sign-in");
   };
 
   const onViewableItemsChanged = useRef(
@@ -53,18 +25,6 @@ export default function OnboardingScreen() {
       }
     }
   ).current;
-
-  if (hasSeenOnboarding === null) {
-    return (
-      <View style={styles.loadingContainer}>
-        <StatusBar style="light" />
-      </View>
-    );
-  }
-
-  if (hasSeenOnboarding === true) {
-    return null;
-  }
 
   return (
     <View style={styles.container}>
@@ -100,11 +60,5 @@ const styles = StyleSheet.create({
   },
   flatList: {
     flex: 1,
-  },
-  loadingContainer: {
-    flex: 1,
-    backgroundColor: "#000",
-    justifyContent: "center",
-    alignItems: "center",
   },
 });
