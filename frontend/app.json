@@ -4,19 +4,32 @@
     "slug": "music-moblie-app",
     "version": "1.0.0",
     "orientation": "portrait",
-    "scheme": "musicmoblieapp",
+    "scheme": "musicmobileapp",
+    "owner": "thinh22691361",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
-    "owner": "anonymous",
+    "platforms": ["ios", "android", "web"],
     "ios": {
       "bundleIdentifier": "com.sptunes.musicmobileapp",
       "supportsTablet": true
     },
+
     "android": {
       "package": "com.sptunes.musicmobileapp",
-      "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "data": [
+            {
+              "scheme": "musicmobileapp",
+              "host": "redirect"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
     },
+
     "web": {
       "output": "static"
     },
@@ -37,6 +50,7 @@
       ],
       "expo-secure-store"
     ],
+
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true

@@ -186,13 +186,12 @@ export default function ResetStep({
 
       <Animated.View style={{ transform: [{ scale: buttonScaleAnim }] }}>
         <TouchableOpacity
-          style={[styles.button, isLoading && styles.buttonDisabled]}
           onPress={handleChangePassword}
           disabled={isLoading}
           activeOpacity={0.9}
         >
           <LinearGradient
-            colors={["#1DB954", "#1ed760"]}
+            colors={isLoading ? ["#555", "#666"] : ["#1DB954", "#1ed760"]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={styles.button}

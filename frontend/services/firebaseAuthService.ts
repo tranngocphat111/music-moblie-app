@@ -1,3 +1,19 @@
+/**
+ * 🔥 FIREBASE AUTHENTICATION SERVICE
+ *
+ * ⚠️ CHỈ dùng cho STANDALONE BUILD, KHÔNG dùng với Expo Go
+ *
+ * 📌 File này là BACKUP/REFERENCE cho tương lai khi build app
+ * ❌ HIỆN TẠI không được sử dụng (dùng useFirebaseSocialAuth.ts thay thế)
+ *
+ * 🔧 Khi nào dùng:
+ * - Khi bạn muốn tách logic Firebase ra service riêng
+ * - Khi muốn customize authentication flow
+ * - Khi cần thêm nhiều providers (Facebook, Apple, etc.)
+ *
+ * 💡 Hiện tại: Logic đã được integrate vào useFirebaseSocialAuth.ts
+ */
+
 import {
   signInWithPopup,
   GoogleAuthProvider,
@@ -30,8 +46,11 @@ export interface SocialAuthResult {
 }
 
 /**
+ * ⚠️ DEPRECATED - Không dùng nữa
+ * Sử dụng useGoogleAuth hook trong useFirebaseSocialAuth.ts thay thế
+ *
  * Sign in with Google - Mobile/Expo Go
- * Sử dụng expo-auth-session cho mobile
+ * ❌ Không hoạt động vì hooks không thể gọi trong function thường
  */
 export const signInWithGoogle = async (): Promise<SocialAuthResult> => {
   try {
@@ -80,8 +99,11 @@ export const signInWithGoogle = async (): Promise<SocialAuthResult> => {
 
 /**
  * Sign in with Google - Web Platform
- * Sử dụng signInWithPopup cho web
- * CHỈ dùng khi chạy trên web browser
+ *
+ * ⚠️ CHỈ hoạt động trên WEB BROWSER
+ * ❌ KHÔNG hoạt động trên mobile (Expo Go hoặc standalone)
+ *
+ * 💡 Dùng signInWithPopup - chỉ có trên web
  */
 export const signInWithGoogleWeb = async (): Promise<SocialAuthResult> => {
   try {
@@ -110,6 +132,9 @@ export const signInWithGoogleWeb = async (): Promise<SocialAuthResult> => {
 
 /**
  * Sign out from Firebase
+ *
+ * ✅ Hoạt động cả web và mobile (khi dùng Firebase)
+ * 💡 Nhớ xóa AsyncStorage token khi sign out
  */
 export const firebaseSignOut = async (): Promise<void> => {
   try {
