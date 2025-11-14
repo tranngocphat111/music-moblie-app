@@ -9,6 +9,7 @@ export interface ChatMessage {
   timestamp: Date;
   songs?: Song[];
   artists?: any[];
+  albums?: any[];
 }
 
 interface ChatContextType {
@@ -80,6 +81,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({
         timestamp: new Date(),
         songs: data.songs || [],
         artists: data.artists || [],
+        albums: data.albums || [],
       };
 
       setMessages((prev) => [...prev, aiMessage]);

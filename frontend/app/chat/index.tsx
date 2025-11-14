@@ -106,6 +106,29 @@ export default function ChatScreen() {
     </TouchableOpacity>
   );
 
+  const renderAlbumCard = (album: any) => (
+    <TouchableOpacity
+      key={album.album_id}
+      style={styles.albumCard}
+      onPress={() => router.push(`/albums/${album.album_id}`)}
+      activeOpacity={0.7}
+    >
+      <Image source={{ uri: album.artist_image || album.image_url }} style={styles.albumImage} />
+      <View style={styles.albumInfo}>
+        <Text style={styles.albumTitle} numberOfLines={1}>
+          {album.title}
+        </Text>
+        <Text style={styles.albumArtist} numberOfLines={1}>
+          {album.artist_name}
+        </Text>
+        <Text style={styles.albumDate} numberOfLines={1}>
+          {new Date(album.release_date).getFullYear()}
+        </Text>
+      </View>
+      <Ionicons name="chevron-forward" size={20} color="#b3b3b3" />
+    </TouchableOpacity>
+  );
+
   const renderMessage = ({ item: msg }: { item: ChatMessage }) => {
     const isUser = msg.role === "user";
 
@@ -142,6 +165,14 @@ export default function ChatScreen() {
             <View style={styles.resultsContainer}>
               <Text style={styles.resultsTitle}>🎵 Bài hát tìm được:</Text>
               {msg.songs.map((song) => renderSongCard(song, msg.songs || []))}
+            </View>
+          )}
+
+          {/* Render albums if any */}
+          {!isUser && msg.albums && msg.albums.length > 0 && (
+            <View style={styles.resultsContainer}>
+              <Text style={styles.resultsTitle}>💿 Albums:</Text>
+              {msg.albums.map((album) => renderAlbumCard(album))}
             </View>
           )}
 
@@ -485,6 +516,39 @@ const styles = StyleSheet.create({
   artistBio: {
     fontSize: 12,
     color: "#b3b3b3",
+  },
+  albumCard: {
+    flexDirection: "row",
+    backgroundColor: "rgba(255,255,255,0.05)",
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 10,
+    alignItems: "center",
+  },
+  albumImage: {
+    width: 50,
+    height: 50,
+    borderRadius: 8,
+  },
+  albumInfo: {
+    flex: 1,
+    marginLeft: 12,
+    marginRight: 8,
+  },
+  albumTitle: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#fff",
+    marginBottom: 4,
+  },
+  albumArtist: {
+    fontSize: 12,
+    color: "#b3b3b3",
+    marginBottom: 2,
+  },
+  albumDate: {
+    fontSize: 11,
+    color: "#808080",
   },
   emptyState: {
     flex: 1,

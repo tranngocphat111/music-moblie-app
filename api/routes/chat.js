@@ -76,6 +76,39 @@ async function getRandomSongs(count = 5) {
   }
 }
 
+// Helper function to search albums
+async function searchAlbums(query) {
+  try {
+    // Search in albums field of artists
+    const artists = await Artist.find({
+      $or: [
+        { "albums.title": { $regex: query, $options: "i" } },
+        { name: { $regex: query, $options: "i" } },
+      ],
+    }).limit(5);
+    
+    // Extract matching albums
+    let albums = [];
+    artists.forEach(artist => {
+      if (artist.albums && artist.albums.length > 0) {
+        artist.albums.forEach(album => {
+          albums.push({
+            ...album.toObject(),
+            artist_name: artist.name,
+            artist_id: artist.artist_id,
+            artist_image: artist.image_url,
+          });
+        });
+      }
+    });
+    
+    return albums.slice(0, 5);
+  } catch (error) {
+    console.error("Error searching albums:", error);
+    return [];
+  }
+}
+
 // POST /api/chat - AI chat endpoint
 router.post("/", async (req, res) => {
   try {
@@ -88,12 +121,16 @@ router.post("/", async (req, res) => {
     // Analyze user intent and search database
     let songs = [];
     let artists = [];
+    let albums = [];
     let searchPerformed = false;
 
     const lowerMessage = message.toLowerCase();
 
     // Detect greeting/chitchat (don't search for these)
     const isGreeting = /^(xin chào|chào|hello|hi|hey|how are you|bạn là ai|bạn tên gì)/i.test(message.trim());
+    
+    // Detect if user is specifically asking for albums
+    const isAlbumQuery = /album/i.test(message);
     
     // Detect search intent - More comprehensive patterns
     const searchPatterns = [
@@ -127,22 +164,30 @@ router.post("/", async (req, res) => {
       }
 
       if (keywords && keywords.length > 1) {
-        // Search for both songs and artists
-        songs = await searchSongs(keywords);
-        artists = await searchArtists(keywords);
-        
-        // IMPORTANT: If we found artists but no songs, get songs from those artists
-        if (artists.length > 0 && songs.length === 0) {
-          // Get all songs from the found artists
-          const artistNames = artists.map(a => a.name);
-          for (const artistName of artistNames) {
-            const artistSongs = await searchSongs(artistName);
-            songs = [...songs, ...artistSongs];
+        // If user asks specifically about albums, ONLY search albums
+        if (isAlbumQuery) {
+          albums = await searchAlbums(keywords);
+          // Also search artists if album query (to show artist albums)
+          artists = await searchArtists(keywords);
+        } else {
+          // Normal search: songs, artists, and albums
+          songs = await searchSongs(keywords);
+          artists = await searchArtists(keywords);
+          albums = await searchAlbums(keywords);
+          
+          // IMPORTANT: If we found artists but no songs, get songs from those artists
+          if (artists.length > 0 && songs.length === 0 && !isAlbumQuery) {
+            // Get all songs from the found artists
+            const artistNames = artists.map(a => a.name);
+            for (const artistName of artistNames) {
+              const artistSongs = await searchSongs(artistName);
+              songs = [...songs, ...artistSongs];
+            }
+            // Remove duplicates
+            songs = songs.filter((song, index, self) =>
+              index === self.findIndex((s) => s.song_id === song.song_id)
+            );
           }
-          // Remove duplicates
-          songs = songs.filter((song, index, self) =>
-            index === self.findIndex((s) => s.song_id === song.song_id)
-          );
         }
         
         searchPerformed = true;
@@ -152,13 +197,20 @@ router.post("/", async (req, res) => {
     // Get context data
     let contextData = "";
 
-    if (searchPerformed && (songs.length > 0 || artists.length > 0)) {
+    if (searchPerformed && (songs.length > 0 || artists.length > 0 || albums.length > 0)) {
       contextData += "\n\nKết quả tìm kiếm:\n";
 
       if (songs.length > 0) {
         contextData += "\nBài hát:\n";
         songs.forEach((song, idx) => {
           contextData += `${idx + 1}. "${song.title}" - ${song.artist.name} (Album: ${song.album.title})\n`;
+        });
+      }
+
+      if (albums.length > 0) {
+        contextData += "\nAlbums:\n";
+        albums.forEach((album, idx) => {
+          contextData += `${idx + 1}. "${album.title}" - ${album.artist_name} (${album.release_date})\n`;
         });
       }
 
@@ -172,16 +224,17 @@ router.post("/", async (req, res) => {
         });
       }
     } else if (
-      lowerMessage.includes("gợi ý") ||
+      !isAlbumQuery && // Don't trigger random songs if asking about albums
+      (lowerMessage.includes("gợi ý") ||
       lowerMessage.includes("recommend") ||
       lowerMessage.includes("ngẫu nhiên") ||
       lowerMessage.includes("random") ||
       lowerMessage.includes("hot") ||
       lowerMessage.includes("trending") ||
       lowerMessage.includes("hay nhất") ||
-      lowerMessage.includes("mới nhất")
+      lowerMessage.includes("mới nhất"))
     ) {
-      // Random recommendations for general queries
+      // Random recommendations for general queries (not album queries)
       songs = await getRandomSongs(5);
       contextData += "\n\nGợi ý bài hát:\n";
       songs.forEach((song, idx) => {
@@ -205,26 +258,30 @@ router.post("/", async (req, res) => {
       });
     }
 
-    // Create system prompt
-    const systemPrompt = `Bạn là trợ lý AI của ứng dụng nghe nhạc SPTunes.
+    // Create system prompt - STRICT but show real song names
+    const hasSongs = songs.length > 0;
+    
+    let songList = "";
+    if (hasSongs) {
+      songList = "\n\n📋 DANH SÁCH BÀI HÁT CÓ SẴN (CHỈ ĐƯỢC NÓI VỀ NHỮNG BÀI NÀY):\n";
+      songs.slice(0, 5).forEach((song, idx) => {
+        songList += `${idx + 1}. "${song.title}" - ${song.artist.name}\n`;
+      });
+    }
+    
+    const systemPrompt = `Bạn là trợ lý nhạc SPTunes. 
 
-🚫 CẤM TUYỆT ĐỐI:
-- KHÔNG được đề cập TÊN bài hát hoặc nghệ sĩ KHÔNG có trong danh sách kết quả bên dưới
-- KHÔNG được tự sáng tạo hoặc "tưởng tượng" ra tên bài hát
-- KHÔNG được nói "bài hát X của nghệ sĩ Y" nếu không có trong kết quả
+🔴 QUY TẮC BẮT BUỘC:
+- CHỈ được nói về bài hát có trong DANH SÁCH bên dưới
+- TUYỆT ĐỐI KHÔNG tự tạo tên bài hát khác
+- Phải viết CHÍNH XÁC tên bài và nghệ sĩ từ danh sách
+- Giới thiệu 2-3 bài đầu tiên
 
-✅ CHỈ ĐƯỢC:
-- Nói chung chung: "Tôi tìm thấy những bài hát hay", "Dưới đây là gợi ý cho bạn"
-- Đếm số lượng: "Tôi tìm thấy ${songs.length} bài hát"
-- Khuyến khích: "Hãy bấm vào bài hát bên dưới để nghe"
-- Nếu KHÔNG có kết quả: "Xin lỗi, tôi không tìm thấy bài hát nào"
-
-${conversationContext}
-${contextData}
+${songList}
 
 Câu hỏi: ${message}
 
-Trả lời NGẮN GỌN (1-2 câu), KHÔNG nêu tên bài hát cụ thể:`;
+Trả lời (giới thiệu bài hát từ danh sách):`;
 
     // Generate AI response using Groq (Llama)
     const completion = await groq.chat.completions.create({
@@ -239,17 +296,42 @@ Trả lời NGẮN GỌN (1-2 câu), KHÔNG nêu tên bài hát cụ thể:`;
           content: message,
         },
       ],
-      temperature: 0.7,
-      max_tokens: 500,
+      temperature: 0.4, // Vừa phải để tự nhiên nhưng không hallucinate
+      max_tokens: 200, // Đủ để giới thiệu 2-3 bài hát
     });
     
     let aiMessage = completion.choices[0].message.content;
     
-    // Safety check: If AI mentions songs but we have no results, add disclaimer
+    // VALIDATION: Check if AI mentions song names not in our database
+    if (songs.length > 0) {
+      const realSongTitles = songs.map(s => s.title.toLowerCase());
+      const realArtistNames = songs.map(s => s.artist.name.toLowerCase());
+      
+      // Extract quoted text from AI message (potential song names)
+      const quotedTexts = aiMessage.match(/["'"]([^"'"]+)["'"]/g) || [];
+      
+      let hasInvalidSong = false;
+      for (const quoted of quotedTexts) {
+        const cleanText = quoted.replace(/["'"]/g, '').toLowerCase();
+        // Check if this quoted text is NOT in our song list
+        if (!realSongTitles.some(title => title.includes(cleanText) || cleanText.includes(title))) {
+          hasInvalidSong = true;
+          break;
+        }
+      }
+      
+      // If AI hallucinated a song name, replace entire message
+      if (hasInvalidSong) {
+        const songNames = songs.slice(0, 3).map(s => `"${s.title}" - ${s.artist.name}`).join(", ");
+        aiMessage = `Tôi tìm thấy những bài hát hay: ${songNames}. Hãy bấm vào bên dưới để nghe! 🎵`;
+      }
+    }
+    
+    // Safety check: If no results but AI talks about songs
     if (songs.length === 0 && artists.length === 0) {
       const mentionsSongs = /bài hát|nhạc|song|track/i.test(aiMessage);
       if (mentionsSongs && !aiMessage.includes("không tìm thấy") && !aiMessage.includes("xin lỗi")) {
-        aiMessage += "\n\n(Lưu ý: Hiện tại không có bài hát nào trong kết quả tìm kiếm. Hãy thử từ khóa khác!)";
+        aiMessage = "Xin lỗi, tôi không tìm thấy bài hát nào phù hợp. Hãy thử từ khóa khác!";
       }
     }
 
@@ -272,6 +354,15 @@ Trả lời NGẮN GỌN (1-2 câu), KHÔNG nêu tên bài hát cụ thể:`;
         bio: artist.bio,
         image_url: artist.image_url,
         albums: artist.albums || [],
+      })),
+      albums: albums.map((album) => ({
+        album_id: album.album_id,
+        title: album.title,
+        artist_name: album.artist_name,
+        artist_id: album.artist_id,
+        artist_image: album.artist_image,
+        release_date: album.release_date,
+        description: album.description || "",
       })),
     };
 
