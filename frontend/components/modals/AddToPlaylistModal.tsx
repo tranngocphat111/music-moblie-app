@@ -226,7 +226,7 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
           <TouchableOpacity onPress={onClose} style={styles.closeButton}>
             <Ionicons name="chevron-down" size={28} color="#fff" />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Save to Library</Text>
+          <Text style={styles.headerTitle}>WaitList</Text>
           <View style={styles.placeholder} />
         </View>
 
@@ -318,9 +318,6 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
                 >
                   <View style={[styles.checkbox, isSelected && styles.checkboxSelected]}>
                     {isSelected && <Ionicons name="checkmark" size={18} color="#fff" />}
-                  </View>
-                  <View style={styles.playlistIcon}>
-                    <Ionicons name="musical-notes" size={24} color="#1DB954" />
                   </View>
                   <View style={styles.playlistInfo}>
                     <Text style={styles.playlistName} numberOfLines={1}>
@@ -461,15 +458,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   checkboxSelected: { backgroundColor: "#1DB954", borderColor: "#1DB954" },
-  playlistIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 8,
-    backgroundColor: "#1a1a1a",
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 12,
-  },
   playlistInfo: { flex: 1 },
   playlistName: { fontSize: 16, fontWeight: "500", color: "#fff", marginBottom: 4 },
   playlistCount: { fontSize: 14, color: "#888" },
@@ -502,3 +490,4 @@ const styles = StyleSheet.create({
   addButtonDisabled: { opacity: 0.6 },
   addButtonText: { color: "#fff", fontSize: 16, fontWeight: "600" },
 });
+

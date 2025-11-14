@@ -9,7 +9,7 @@ import {
   Animated,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { AddToPlaylistModal } from "../playlist/AddToPlaylistModal";
+import { AddToPlaylistModal } from "../modals/AddToPlaylistModal";
 import { API_URL } from "@/constants/Api";
 import type { Song } from "@/types";
 

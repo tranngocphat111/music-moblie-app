@@ -17,7 +17,7 @@ import { PlayerControls } from "./PlayerControls";
 import { QueueList } from "./QueueList";
 import { useAuth } from "@/contexts/AuthContext";
 import { API_URL } from "@/constants/Api";
-import { AddToPlaylistModal } from "../playlist/AddToPlaylistModal";
+import { AddToPlaylistModal } from "../modals/AddToPlaylistModal";
 
 const { width, height } = Dimensions.get("window");
 
