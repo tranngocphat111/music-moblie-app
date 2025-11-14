@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -8,10 +8,13 @@ import {
   Image,
   ActivityIndicator,
   Alert,
+  Animated,
+  Easing,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { LinearGradient } from "expo-linear-gradient";
 import { API_URL } from "@/constants/Api";
 import TabBar from "@/components/home/TabBar";
 import NowPlayingBar from "@/components/home/NowPlayingBar";
@@ -38,6 +41,188 @@ interface FavoriteSong {
   audio_url: string;
 }
 
+// Animated Favorite Item Component - MOVED OUTSIDE to prevent re-creation
+const AnimatedFavoriteItem = React.memo(({ 
+  item, 
+  index, 
+  isCurrentSong,
+  onPress,
+  onRemove,
+  songsMap 
+}: { 
+  item: FavoriteSong; 
+  index: number;
+  isCurrentSong: boolean;
+  onPress: () => void;
+  onRemove: (songId: string) => void;
+  songsMap: any;
+}) => {
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useRef(new Animated.Value(40)).current;
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+  const imageScaleAnim = useRef(new Animated.Value(0.8)).current;
+  const glowAnim = useRef(new Animated.Value(0)).current;
+
+  // Entrance animation - chỉ chạy 1 lần
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 700,
+        delay: index * 50,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.spring(slideAnim, {
+        toValue: 0,
+        delay: index * 50,
+        tension: 60,
+        friction: 8,
+        useNativeDriver: true,
+      }),
+      Animated.spring(imageScaleAnim, {
+        toValue: 1,
+        delay: index * 50 + 100,
+        tension: 50,
+        friction: 6,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, []); // Empty deps - chỉ chạy khi mount
+
+  // Glow animation cho current song
+  useEffect(() => {
+    if (isCurrentSong) {
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(glowAnim, {
+            toValue: 1,
+            duration: 1500,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: false,
+          }),
+          Animated.timing(glowAnim, {
+            toValue: 0,
+            duration: 1500,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: false,
+          }),
+        ])
+      ).start();
+    } else {
+      glowAnim.setValue(0);
+    }
+  }, [isCurrentSong]); // Chỉ chạy khi isCurrentSong thay đổi
+
+  const handlePressIn = () => {
+    Animated.spring(scaleAnim, {
+      toValue: 0.96,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    Animated.spring(scaleAnim, {
+      toValue: 1,
+      tension: 100,
+      friction: 5,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const imageUri = item.image_url && item.image_url.trim() !== "" ? item.image_url : null;
+  const glowOpacity = glowAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.3, 0.8],
+  });
+
+  return (
+    <Animated.View
+      style={{
+        opacity: fadeAnim,
+        transform: [
+          { translateY: slideAnim },
+          { scale: scaleAnim },
+        ],
+      }}
+    >
+      {isCurrentSong && (
+        <Animated.View
+          style={[
+            styles.glowEffect,
+            { opacity: glowOpacity },
+          ]}
+        >
+          <LinearGradient
+            colors={['rgba(29, 185, 84, 0.2)', 'transparent']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
+      )}
+      <TouchableOpacity 
+        style={[styles.favoriteItem, isCurrentSong && styles.selectedFavoriteItem]}
+        onPress={onPress}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+        activeOpacity={0.9}
+      >
+        <Animated.View
+          style={{
+            transform: [{ scale: imageScaleAnim }],
+          }}
+        >
+          {imageUri ? (
+            <Image 
+              source={{ uri: imageUri }} 
+              style={styles.favoriteImage}
+            />
+          ) : (
+            <View style={[styles.favoriteImage, styles.favoritePlaceholder]}>
+              <Ionicons name="musical-note" size={24} color="#1DB954" />
+            </View>
+          )}
+          {isCurrentSong && (
+            <View style={styles.playingIndicator}>
+              <Ionicons name="volume-high" size={14} color="#1DB954" />
+            </View>
+          )}
+        </Animated.View>
+        <View style={styles.favoriteInfo}>
+          <Text 
+            style={[
+              styles.favoriteTitle,
+              isCurrentSong && styles.currentFavoriteTitle
+            ]} 
+            numberOfLines={1}
+          >
+            {item.title}
+          </Text>
+          <Text 
+            style={[
+              styles.favoriteArtist,
+              isCurrentSong && styles.currentFavoriteArtist
+            ]} 
+            numberOfLines={1}
+          >
+            {item.artist}
+          </Text>
+        </View>
+        <TouchableOpacity
+          style={styles.favoriteHeart}
+          onPress={(e) => {
+            e.stopPropagation();
+            onRemove(item.song_id);
+          }}
+        >
+          <Ionicons name="heart" size={24} color="#1DB954" />
+        </TouchableOpacity>
+      </TouchableOpacity>
+    </Animated.View>
+  );
+});
+
 export default function PlaylistsScreen() {
   const [activeTab, setActiveTab] = useState<"playlists" | "favorites">("playlists");
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
@@ -46,6 +231,45 @@ export default function PlaylistsScreen() {
   const { user } = useAuth();
   const audio = useAudio();
   const { songsMap } = useSongsCatalog(); // Use shared catalog context
+  
+  // Animation refs
+  const loadingRotation = useRef(new Animated.Value(0)).current;
+  const headerFadeAnim = useRef(new Animated.Value(0)).current;
+  const tabSlideAnim = useRef(new Animated.Value(-50)).current;
+
+  // Mount animations
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(headerFadeAnim, {
+        toValue: 1,
+        duration: 800,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.spring(tabSlideAnim, {
+        toValue: 0,
+        tension: 60,
+        friction: 8,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, []);
+
+  // Loading rotation animation
+  useEffect(() => {
+    if (loading) {
+      Animated.loop(
+        Animated.timing(loadingRotation, {
+          toValue: 1,
+          duration: 1000,
+          easing: Easing.linear,
+          useNativeDriver: true,
+        })
+      ).start();
+    } else {
+      loadingRotation.setValue(0);
+    }
+  }, [loading]);
 
   useEffect(() => {
     if (user?.email && Object.keys(songsMap).length > 0) {
@@ -239,12 +463,7 @@ export default function PlaylistsScreen() {
   };
 
   const renderFavoriteItem = ({ item, index }: { item: FavoriteSong; index: number }) => {
-    const imageUri = item.image_url && item.image_url.trim() !== "" ? item.image_url : null;
-    
-    // Get lyric from catalog
     const catalogSong = songsMap[String(item.song_id)];
-    
-    // Convert to Song type for audio context
     const songForAudio: Song = {
       _id: item.song_id,
       song_id: typeof item.song_id === 'string' ? parseInt(item.song_id) : item.song_id,
@@ -259,79 +478,82 @@ export default function PlaylistsScreen() {
       lyric: catalogSong?.lyric || [],
     };
 
-    // Check if this song is currently playing
     const isCurrentSong = audio.currentSong?.song_id === songForAudio.song_id;
-    
+
+    const handlePress = async () => {
+      try {
+        const allSongs: Song[] = favorites.map((song) => {
+          const catalog = songsMap[String(song.song_id)];
+          return {
+            _id: song.song_id,
+            song_id: typeof song.song_id === 'string' ? parseInt(song.song_id) : song.song_id,
+            title: song.title,
+            image_url: song.image_url,
+            artist: typeof song.artist === "string" 
+              ? { artist_id: 0, name: song.artist } 
+              : { artist_id: 0, name: song.artist },
+            duration: song.duration,
+            audio_url: song.audio_url,
+            album: { album_id: 0, title: "", release_date: "" },
+            lyric: catalog?.lyric || [],
+          };
+        });
+        await audio.playSong(songForAudio, index, allSongs);
+      } catch (e) {
+        console.error("Failed to play song from favorites", e);
+      }
+    };
+
     return (
-      <TouchableOpacity 
-        style={[styles.favoriteItem, isCurrentSong && styles.selectedFavoriteItem]}
-        onPress={async () => {
-          try {
-            // Convert all favorites to Song type with lyrics
-            const allSongs: Song[] = favorites.map((song) => {
-              const catalog = songsMap[String(song.song_id)];
-              return {
-                _id: song.song_id,
-                song_id: typeof song.song_id === 'string' ? parseInt(song.song_id) : song.song_id,
-                title: song.title,
-                image_url: song.image_url,
-                artist: typeof song.artist === "string" 
-                  ? { artist_id: 0, name: song.artist } 
-                  : { artist_id: 0, name: song.artist },
-                duration: song.duration,
-                audio_url: song.audio_url,
-                album: { album_id: 0, title: "", release_date: "" },
-                lyric: catalog?.lyric || [],
-              };
-            });
-            await audio.playSong(songForAudio, index, allSongs);
-          } catch (e) {
-            console.error("Failed to play song from favorites", e);
-          }
-        }}
-      >
-        {imageUri ? (
-          <Image 
-            source={{ uri: imageUri }} 
-            style={styles.favoriteImage}
-          />
-        ) : (
-          <View style={[styles.favoriteImage, styles.favoritePlaceholder]}>
-            <Ionicons name="musical-note" size={24} color="#1DB954" />
-          </View>
-        )}
-        <View style={styles.favoriteInfo}>
-          <Text style={styles.favoriteTitle} numberOfLines={1}>
-            {item.title}
-          </Text>
-          <Text style={styles.favoriteArtist} numberOfLines={1}>
-            {item.artist}
-          </Text>
-        </View>
-        <TouchableOpacity
-          style={styles.favoriteHeart}
-          onPress={(e) => {
-            e.stopPropagation();
-            handleRemoveFavorite(item.song_id);
-          }}
-        >
-          <Ionicons name="heart" size={24} color="#1DB954" />
-        </TouchableOpacity>
-      </TouchableOpacity>
+      <AnimatedFavoriteItem 
+        item={item} 
+        index={index}
+        isCurrentSong={isCurrentSong}
+        onPress={handlePress}
+        onRemove={handleRemoveFavorite}
+        songsMap={songsMap}
+      />
     );
   };
 
+
+  const spin = loadingRotation.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
+
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
-      <View style={styles.header}>
+      {/* Animated Header */}
+      <Animated.View 
+        style={[
+          styles.header,
+          {
+            opacity: headerFadeAnim,
+            transform: [{ translateY: headerFadeAnim.interpolate({
+              inputRange: [0, 1],
+              outputRange: [-20, 0],
+            })}],
+          },
+        ]}
+      >
         <Text style={styles.headerTitle}>Your Library</Text>
-      </View>
+      </Animated.View>
 
-      {/* Tabs */}
-      <View style={styles.tabContainer}>
+      {/* Animated Tabs */}
+      <Animated.View 
+        style={[
+          styles.tabContainer,
+          {
+            opacity: headerFadeAnim,
+            transform: [{ translateX: tabSlideAnim }],
+          },
+        ]}
+      >
         <TouchableOpacity
           style={[styles.tab, activeTab === "playlists" && styles.activeTab]}
           onPress={() => setActiveTab("playlists")}
+          activeOpacity={0.8}
         >
           <Text style={[styles.tabText, activeTab === "playlists" && styles.activeTabText]}>
             Playlists
@@ -340,18 +562,33 @@ export default function PlaylistsScreen() {
         <TouchableOpacity
           style={[styles.tab, activeTab === "favorites" && styles.activeTab]}
           onPress={() => setActiveTab("favorites")}
+          activeOpacity={0.8}
         >
           <Text style={[styles.tabText, activeTab === "favorites" && styles.activeTabText]}>
             Favorites
           </Text>
         </TouchableOpacity>
-      </View>
+      </Animated.View>
 
       {/* Content */}
       {loading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#1DB954" />
-        </View>
+        <LinearGradient
+          colors={['#1a1a1a', '#121212', '#0a0a0a']}
+          style={styles.loadingContainer}
+        >
+          <Animated.View
+            style={{
+              transform: [{ rotate: spin }],
+            }}
+          >
+            <View style={styles.loadingSpinner}>
+              <Ionicons name="disc" size={60} color="#1DB954" />
+            </View>
+          </Animated.View>
+          <Text style={styles.loadingText}>
+            Loading {activeTab}...
+          </Text>
+        </LinearGradient>
       ) : activeTab === "playlists" ? (
         <FlatList
           data={playlists}
@@ -438,8 +675,27 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
+  loadingSpinner: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: "rgba(29, 185, 84, 0.1)",
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 20,
+    shadowColor: "#1DB954",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.5,
+    shadowRadius: 12,
+    elevation: 10,
+  },
+  loadingText: {
+    fontSize: 16,
+    color: "#b3b3b3",
+    fontWeight: "600",
+    marginTop: 8,
+  },
   listContent: {
-    paddingHorizontal: 20,
     paddingBottom: 100,
     flexGrow: 1,
   },
@@ -450,6 +706,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 12,
     marginBottom: 12,
+    marginHorizontal: 16,
   },
   bookContainer: {
     position: "relative",
@@ -532,24 +789,62 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingVertical: 12,
+    paddingHorizontal: 16,
     borderBottomWidth: 1,
     borderBottomColor: "#282828",
+    backgroundColor: "transparent",
   },
   selectedFavoriteItem: {
-    backgroundColor: "rgba(29, 185, 84, 0.15)",
-    borderLeftWidth: 3,
+    backgroundColor: "rgba(29, 185, 84, 0.08)",
+    borderLeftWidth: 4,
     borderLeftColor: "#1DB954",
+    shadowColor: "#1DB954",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  glowEffect: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 0,
   },
   favoriteImage: {
     width: 50,
     height: 50,
     borderRadius: 6,
     backgroundColor: "#282828",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 3,
   },
   favoritePlaceholder: {
     justifyContent: "center",
     alignItems: "center",
     backgroundColor: "#1a1a1a",
+  },
+  playingIndicator: {
+    position: "absolute",
+    bottom: -2,
+    right: -2,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "#121212",
+    justifyContent: "center",
+    alignItems: "center",
+    borderWidth: 2,
+    borderColor: "#1DB954",
+    shadowColor: "#1DB954",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.6,
+    shadowRadius: 6,
+    elevation: 5,
   },
   favoriteInfo: {
     flex: 1,
@@ -561,9 +856,16 @@ const styles = StyleSheet.create({
     color: "#fff",
     marginBottom: 4,
   },
+  currentFavoriteTitle: {
+    color: "#1DB954",
+    fontWeight: "700",
+  },
   favoriteArtist: {
     fontSize: 13,
     color: "#888",
+  },
+  currentFavoriteArtist: {
+    color: "#1ed760",
   },
   favoriteHeart: {
     padding: 8,

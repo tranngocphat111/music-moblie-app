@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -9,10 +9,13 @@ import {
   ActivityIndicator,
   Alert,
   TextInput,
+  Animated,
+  Easing,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons, Feather } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { LinearGradient } from "expo-linear-gradient";
 import { API_URL } from "@/constants/Api";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAudio } from "@/contexts/AudioContext";
@@ -41,12 +44,30 @@ export default function HistoryScreen() {
   const { user } = useAuth();
   const audio = useAudio();
   const { songsMap } = useSongsCatalog();
+  
+  const loadingRotation = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (user?.email && Object.keys(songsMap).length > 0) {
       loadHistory();
     }
   }, [user?.email, songsMap]);
+
+  // Loading rotation animation
+  useEffect(() => {
+    if (loading) {
+      Animated.loop(
+        Animated.timing(loadingRotation, {
+          toValue: 1,
+          duration: 1000,
+          easing: Easing.linear,
+          useNativeDriver: true,
+        })
+      ).start();
+    } else {
+      loadingRotation.setValue(0);
+    }
+  }, [loading]);
 
   useEffect(() => {
     // Filter history when search query changes
@@ -191,12 +212,31 @@ export default function HistoryScreen() {
     );
   };
 
+  const spin = loadingRotation.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
+
   if (loading) {
     return (
       <SafeAreaView style={styles.container}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#1DB954" />
-        </View>
+        <LinearGradient
+          colors={['#1a1a1a', '#121212', '#0a0a0a']}
+          style={styles.loadingContainer}
+        >
+          <Animated.View
+            style={{
+              transform: [{ rotate: spin }],
+            }}
+          >
+            <View style={styles.loadingSpinner}>
+              <Ionicons name="disc" size={60} color="#1DB954" />
+            </View>
+          </Animated.View>
+          <Text style={styles.loadingText}>
+            Loading history...
+          </Text>
+        </LinearGradient>
       </SafeAreaView>
     );
   }
@@ -291,6 +331,26 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
+  },
+  loadingSpinner: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: "rgba(29, 185, 84, 0.1)",
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 20,
+    shadowColor: "#1DB954",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.5,
+    shadowRadius: 12,
+    elevation: 10,
+  },
+  loadingText: {
+    fontSize: 16,
+    color: "#b3b3b3",
+    fontWeight: "600",
+    marginTop: 8,
   },
   header: {
     flexDirection: "row",

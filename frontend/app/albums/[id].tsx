@@ -12,6 +12,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  Easing,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -190,7 +191,26 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    paddingTop: 100,
+  },
+  loadingSpinner: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: "rgba(29, 185, 84, 0.1)",
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 20,
+    shadowColor: "#1DB954",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.5,
+    shadowRadius: 12,
+    elevation: 10,
+  },
+  loadingText: {
+    fontSize: 16,
+    color: "#b3b3b3",
+    fontWeight: "600",
+    marginTop: 8,
   },
   errorContainer: {
     flex: 1,
@@ -212,6 +232,7 @@ const AlbumDetailScreen: React.FC = () => {
 
   const scrollY = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
+  const loadingRotation = useRef(new Animated.Value(0)).current;
 
   // Start fade-in animation when component mounts
   React.useEffect(() => {
@@ -223,6 +244,22 @@ const AlbumDetailScreen: React.FC = () => {
       }).start();
     }
   }, [album]);
+
+  // Loading rotation animation
+  React.useEffect(() => {
+    if (loading) {
+      Animated.loop(
+        Animated.timing(loadingRotation, {
+          toValue: 1,
+          duration: 1000,
+          easing: Easing.linear,
+          useNativeDriver: true,
+        })
+      ).start();
+    } else {
+      loadingRotation.setValue(0);
+    }
+  }, [loading]);
 
   // Parallax effect for header image
   const headerTranslateY = scrollY.interpolate({
@@ -243,17 +280,32 @@ const AlbumDetailScreen: React.FC = () => {
     extrapolate: "clamp",
   });
 
+  const spin = loadingRotation.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
+
   if (loading) {
     return (
       <SafeAreaView style={styles.safeArea} edges={["top"]}>
         <Stack.Screen options={{ headerShown: false }} />
         <LinearGradient
-          colors={["#1DB954", "#0d5c2f", "#0a3d1f", "#121212"]}
-          locations={[0, 0.15, 0.25, 0.4]}
+          colors={['#1a1a1a', '#121212', '#0a0a0a']}
           style={styles.gradient}
         >
           <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color={COLORS.accent} />
+            <Animated.View
+              style={{
+                transform: [{ rotate: spin }],
+              }}
+            >
+              <View style={styles.loadingSpinner}>
+                <Ionicons name="disc" size={60} color="#1DB954" />
+              </View>
+            </Animated.View>
+            <Text style={styles.loadingText}>
+              Loading album...
+            </Text>
           </View>
         </LinearGradient>
       </SafeAreaView>

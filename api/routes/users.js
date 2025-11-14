@@ -667,73 +667,76 @@ router.patch("/:userId/playlists/:playlistId", async (req, res) => {
 
 // ============== LISTEN HISTORY ROUTES ==============
 
-// Add song to listen history with retry logic for version conflicts
+// Add song to listen history with ATOMIC operation (NO version conflict)
 router.post("/:userId/history", async (req, res) => {
-  const MAX_RETRIES = 3;
-  let attempt = 0;
+  try {
+    const { song_id, title, artist, image_url, audio_url, duration, lyric } = req.body;
+    const parsedSongId = parseInt(song_id);
 
-  while (attempt < MAX_RETRIES) {
-    try {
-      const user = await findUserByIdentifier(req.params.userId);
-      if (!user) {
-        return res.status(404).json({ message: "User not found" });
-      }
+    console.log(`💾 Saving history for user: ${req.params.userId}, song: ${title}`);
 
-      const { song_id, title, artist, image_url, audio_url, duration, lyric } = req.body;
-
-      // Initialize listen_history if it doesn't exist
-      if (!user.listen_history) {
-        user.listen_history = [];
-      }
-
-      // Remove duplicate if already exists in history
-      user.listen_history = user.listen_history.filter(
-        (h) => h.song_id !== parseInt(song_id)
-      );
-
-      // Add to front of history with all song info
-      user.listen_history.unshift({
-        song_id: parseInt(song_id),
-        title,
-        artist: artist || "Unknown Artist",
-        image_url: image_url || "",
-        audio_url: audio_url || "",
-        duration: duration || 0,
-        lyric: lyric || [],
-        listened_at: new Date()
-      });
-
-      // Keep only last 100 items
-      if (user.listen_history.length > 100) {
-        user.listen_history = user.listen_history.slice(0, 100);
-      }
-
-      await user.save();
-      return res.status(201).json(user.listen_history);
-      
-    } catch (err) {
-      // Check if it's a version conflict error
-      if (err.name === 'VersionError' || err.message.includes('version') || err.message.includes('No matching document')) {
-        attempt++;
-        console.log(`⚠️ Version conflict on attempt ${attempt}/${MAX_RETRIES}, retrying...`);
-        
-        if (attempt >= MAX_RETRIES) {
-          console.error(`❌ Failed after ${MAX_RETRIES} attempts:`, err.message);
-          return res.status(500).json({ 
-            message: "Failed to save history after multiple attempts",
-            error: err.message 
-          });
+    // Use ATOMIC findOneAndUpdate to avoid version conflicts completely
+    const user = await User.findOneAndUpdate(
+      { 
+        $or: [
+          { user_id: req.params.userId }, 
+          { email: req.params.userId }
+        ] 
+      },
+      [
+        {
+          $set: {
+            // Remove duplicate song_id from existing history
+            listen_history: {
+              $concatArrays: [
+                [
+                  {
+                    song_id: parsedSongId,
+                    title: title,
+                    artist: artist || "Unknown Artist",
+                    image_url: image_url || "",
+                    audio_url: audio_url || "",
+                    duration: duration || 0,
+                    lyric: lyric || [],
+                    listened_at: new Date()
+                  }
+                ],
+                {
+                  $slice: [
+                    {
+                      $filter: {
+                        input: { $ifNull: ["$listen_history", []] },
+                        as: "item",
+                        cond: { $ne: ["$$item.song_id", parsedSongId] }
+                      }
+                    },
+                    99  // Keep only 99 old items (+ 1 new = 100 total)
+                  ]
+                }
+              ]
+            }
+          }
         }
-        
-        // Wait a bit before retrying (exponential backoff)
-        await new Promise(resolve => setTimeout(resolve, 100 * attempt));
-        continue; // Retry
+      ],
+      { 
+        new: true,  // Return updated document
+        runValidators: true
       }
-      
-      // Other errors - return immediately
-      console.error("❌ Error saving history:", err);
-      return res.status(500).json({ message: err.message });
+    );
+
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
     }
+
+    console.log(`✅ History saved successfully, total items: ${user.listen_history.length}`);
+    return res.status(201).json(user.listen_history);
+    
+  } catch (err) {
+    console.error("❌ Error saving history:", err);
+    return res.status(500).json({ 
+      message: "Failed to save history",
+      error: err.message 
+    });
   }
 });
 

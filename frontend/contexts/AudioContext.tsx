@@ -72,6 +72,9 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
   
   // Debounce timer for saving history
   const saveHistoryTimerRef = useRef<NodeJS.Timeout | null>(null);
+  
+  // Lock to prevent multiple simultaneous playback attempts (FIX: Prevent audio overlap)
+  const isLoadingRef = useRef<boolean>(false);
 
   // Update refs when state changes
   useEffect(() => {
@@ -166,6 +169,12 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const playSong = async (song: Song, index = 0, playlistParam?: Song[]) => {
     try {
+      // 🔒 LOCK: Prevent spam clicking - if already loading, ignore this request
+      if (isLoadingRef.current) {
+        console.log("⚠️ Already loading a song, ignoring spam click");
+        return;
+      }
+      
       await ensureAudioMode();
 
       // If same song is playing, just update the metadata
@@ -179,6 +188,10 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
         }
         return;
       }
+
+      // 🔒 Set loading flag to prevent concurrent loads
+      isLoadingRef.current = true;
+      console.log("🔒 Loading song:", song.title);
 
       // Stop and unload previous song
       await stopPlayback();
@@ -236,9 +249,15 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
         // Create queue when new playlist is provided
         createQueue(song, playlistParam);
       }
+      
+      // 🔓 Unlock after successfully loading
+      isLoadingRef.current = false;
+      console.log("✅ Song loaded successfully");
     } catch (err) {
       console.error("playSong error", err);
       await stopPlayback();
+      // 🔓 Unlock even on error
+      isLoadingRef.current = false;
     }
   };
 
@@ -249,7 +268,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       clearTimeout(saveHistoryTimerRef.current);
     }
 
-    // Debounce: Wait 1 second before actually saving
+    // Debounce: Wait 2 seconds before actually saving
     // This prevents multiple rapid saves when user switches songs quickly
     saveHistoryTimerRef.current = setTimeout(async () => {
       try {
@@ -285,7 +304,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       } catch (error) {
         console.error("💥 Error saving to history:", error);
       }
-    }, 1000); // 1 second debounce
+    }, 2000); // 2 seconds debounce (increased from 1s to avoid conflicts)
   };
 
   // Helper function to create queue
@@ -417,6 +436,15 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
   // Helper function to load and play song without recreating queue
   const loadAndPlaySong = async (song: Song, index: number) => {
     try {
+      // 🔒 LOCK: Prevent spam clicking during auto-play (next/previous)
+      if (isLoadingRef.current) {
+        console.log("⚠️ Already loading a song, skipping");
+        return;
+      }
+      
+      isLoadingRef.current = true;
+      console.log("🔒 Loading next/prev song:", song.title);
+      
       await ensureAudioMode();
       
       // Stop and unload previous song
@@ -473,8 +501,14 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       
       // Save to history when song is loaded and playing
       saveToHistory(song);
+      
+      // 🔓 Unlock after successfully loading
+      isLoadingRef.current = false;
+      console.log("✅ Next/prev song loaded successfully");
     } catch (err) {
       console.error("loadAndPlaySong error", err);
+      // 🔓 Unlock even on error
+      isLoadingRef.current = false;
     }
   };
 
@@ -499,6 +533,8 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
         console.error("Error stopping playback:", error);
       }
     }
+    // Reset loading flag when stopping
+    isLoadingRef.current = false;
   };
 
   const seekTo = async (millis: number) => {
