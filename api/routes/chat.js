@@ -93,6 +93,9 @@ router.post("/", async (req, res) => {
 
     const lowerMessage = message.toLowerCase();
 
+    // Detect greeting/chitchat (don't search for these)
+    const isGreeting = /^(xin chào|chào|hello|hi|hey|how are you|bạn là ai|bạn tên gì)/i.test(message.trim());
+    
     // Detect search intent - More comprehensive patterns
     const searchPatterns = [
       /tìm|search|find|play|phát|nghe|cho.*nghe|muốn nghe/i,
@@ -105,15 +108,24 @@ router.post("/", async (req, res) => {
       pattern.test(message)
     );
 
-    if (isSearchQuery) {
+    // Auto-search for short queries (1-3 words) that are not greetings
+    const wordCount = message.trim().split(/\s+/).length;
+    const isShortQuery = wordCount <= 3 && !isGreeting;
+
+    if (isSearchQuery || isShortQuery) {
       // Extract search keywords - Remove common words
-      const keywords = message
+      let keywords = message
         .replace(
           /(tìm|search|find|play|phát|nghe|cho.*nghe|muốn nghe|bài hát|song|nhạc|music|nghệ sĩ|artist|ca sĩ|album|của|by|tôi|em|mình|cho|giúp|hãy|đi)/gi,
           " "
         )
         .replace(/\s+/g, " ")  // Remove multiple spaces
         .trim();
+
+      // If short query, use the whole message as keyword
+      if (isShortQuery && !isSearchQuery) {
+        keywords = message.trim();
+      }
 
       if (keywords && keywords.length > 1) {
         songs = await searchSongs(keywords);
@@ -186,9 +198,11 @@ router.post("/", async (req, res) => {
 3. Cung cấp thông tin về nghệ sĩ và bài hát
 4. Trò chuyện thân thiện, tự nhiên bằng tiếng Việt
 
-QUAN TRỌNG: 
-- Nếu có bài hát trong kết quả tìm kiếm, hãy giới thiệu ngắn gọn (1-2 câu) và NÓI rằng người dùng có thể BẤM VÀO bài hát để nghe.
-- Đừng chỉ liệt kê, hãy tạo hứng thú cho người dùng muốn nghe.
+⚠️ QUY TẮC QUAN TRỌNG:
+- CHỈ được giới thiệu những bài hát có trong danh sách kết quả tìm kiếm bên dưới.
+- KHÔNG ĐƯỢC tự tạo ra tên bài hát hoặc nghệ sĩ không có trong danh sách.
+- Nếu có kết quả, hãy giới thiệu ngắn gọn (1-2 câu) và nói rằng người dùng có thể BẤM VÀO bài hát bên dưới để nghe.
+- Nếu KHÔNG có kết quả tìm kiếm, hãy xin lỗi và gợi ý người dùng thử từ khóa khác.
 - Trả lời ngắn gọn, không dài dòng.
 
 ${conversationContext}
@@ -196,12 +210,20 @@ ${contextData}
 
 Câu hỏi của người dùng: ${message}
 
-Hãy trả lời một cách tự nhiên, hấp dẫn và khuyến khích người dùng nghe nhạc:`;
+Hãy trả lời dựa CHÍNH XÁC vào danh sách kết quả tìm kiếm ở trên:`;
 
     // Generate AI response
     const result = await model.generateContent(systemPrompt);
     const response = await result.response;
-    const aiMessage = response.text();
+    let aiMessage = response.text();
+    
+    // Safety check: If AI mentions songs but we have no results, add disclaimer
+    if (songs.length === 0 && artists.length === 0) {
+      const mentionsSongs = /bài hát|nhạc|song|track/i.test(aiMessage);
+      if (mentionsSongs && !aiMessage.includes("không tìm thấy") && !aiMessage.includes("xin lỗi")) {
+        aiMessage += "\n\n(Lưu ý: Hiện tại không có bài hát nào trong kết quả tìm kiếm. Hãy thử từ khóa khác!)";
+      }
+    }
 
     // Prepare response data
     const responseData = {
