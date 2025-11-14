@@ -6,6 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { COLORS } from "@/constants/Colors";
 
+import AIChatButton from "@/components/home/AIChatButton";
 import AppHeader from "@/components/home/AppHeader";
 import NewAlbums from "@/components/home/NewAlbums";
 import NowPlayingBar from "@/components/home/NowPlayingBar";
@@ -91,6 +92,7 @@ const HomeScreen: React.FC = () => {
           <RecentlyMusic key={`recent-${refreshKey}`} />
         </ScrollView>
 
+        <AIChatButton />
         <NowPlayingBar />
         <TabBar />
       </LinearGradient>
