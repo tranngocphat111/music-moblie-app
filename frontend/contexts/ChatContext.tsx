@@ -18,6 +18,7 @@ interface ChatContextType {
   sendMessage: (message: string) => Promise<void>;
   clearMessages: () => void;
   getSuggestions: () => Promise<string[]>;
+  startNewChat: () => void;
 }
 
 const ChatContext = createContext<ChatContextType | undefined>(undefined);
@@ -106,6 +107,11 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({
     setMessages([]);
   };
 
+  const startNewChat = () => {
+    setMessages([]);
+    setIsLoading(false);
+  };
+
   const getSuggestions = async (): Promise<string[]> => {
     try {
       const response = await fetch(`${API_URL}/chat/suggestions`);
@@ -130,6 +136,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({
     sendMessage,
     clearMessages,
     getSuggestions,
+    startNewChat,
   };
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;

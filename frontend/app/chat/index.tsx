@@ -21,7 +21,7 @@ import {
 
 export default function ChatScreen() {
   const router = useRouter();
-  const { messages, isLoading, sendMessage, getSuggestions } = useChat();
+  const { messages, isLoading, sendMessage, getSuggestions, startNewChat } = useChat();
   const { playSong } = useAudio();
   const [inputMessage, setInputMessage] = useState("");
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -273,8 +273,12 @@ export default function ChatScreen() {
           />
           <Text style={styles.headerTitle}>AI Music Assistant</Text>
         </View>
-        <TouchableOpacity style={styles.headerRight}>
-          <Ionicons name="ellipsis-vertical" size={24} color="#fff" />
+        <TouchableOpacity 
+          style={styles.headerRight}
+          onPress={startNewChat}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="add-circle-outline" size={24} color="#fff" />
         </TouchableOpacity>
       </LinearGradient>
 

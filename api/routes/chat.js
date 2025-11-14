@@ -224,29 +224,43 @@ router.post("/", async (req, res) => {
         });
       }
     } else if (
-      !isAlbumQuery && // Don't trigger random songs if asking about albums
-      (lowerMessage.includes("gợi ý") ||
+      lowerMessage.includes("gợi ý") ||
       lowerMessage.includes("recommend") ||
       lowerMessage.includes("ngẫu nhiên") ||
       lowerMessage.includes("random") ||
       lowerMessage.includes("hot") ||
       lowerMessage.includes("trending") ||
       lowerMessage.includes("hay nhất") ||
-      lowerMessage.includes("mới nhất"))
+      lowerMessage.includes("mới nhất")
     ) {
-      // Random recommendations for general queries (not album queries)
-      songs = await getRandomSongs(5);
-      contextData += "\n\nGợi ý bài hát:\n";
-      songs.forEach((song, idx) => {
-        contextData += `${idx + 1}. "${song.title}" - ${song.artist.name}\n`;
-      });
-    } else if (searchPerformed && songs.length === 0 && artists.length === 0) {
-      // No results found, suggest random songs
-      songs = await getRandomSongs(3);
-      contextData += "\n\nKhông tìm thấy kết quả chính xác. Dưới đây là một số gợi ý:\n";
-      songs.forEach((song, idx) => {
-        contextData += `${idx + 1}. "${song.title}" - ${song.artist.name}\n`;
-      });
+      // If asking about albums specifically, get random albums
+      if (isAlbumQuery) {
+        const allArtists = await getAllArtists();
+        allArtists.forEach(artist => {
+          if (artist.albums && artist.albums.length > 0) {
+            artist.albums.forEach(album => {
+              albums.push({
+                ...album.toObject(),
+                artist_name: artist.name,
+                artist_id: artist.artist_id,
+                artist_image: artist.image_url,
+              });
+            });
+          }
+        });
+        albums = albums.slice(0, 5); // Take first 5 albums
+        contextData += "\n\nGợi ý albums:\n";
+        albums.forEach((album, idx) => {
+          contextData += `${idx + 1}. "${album.title}" - ${album.artist_name}\n`;
+        });
+      } else {
+        // Otherwise get random songs
+        songs = await getRandomSongs(5);
+        contextData += "\n\nGợi ý bài hát:\n";
+        songs.forEach((song, idx) => {
+          contextData += `${idx + 1}. "${song.title}" - ${song.artist.name}\n`;
+        });
+      }
     }
 
     // Build conversation context
@@ -327,11 +341,11 @@ Trả lời (giới thiệu bài hát từ danh sách):`;
       }
     }
     
-    // Safety check: If no results but AI talks about songs
-    if (songs.length === 0 && artists.length === 0) {
-      const mentionsSongs = /bài hát|nhạc|song|track/i.test(aiMessage);
-      if (mentionsSongs && !aiMessage.includes("không tìm thấy") && !aiMessage.includes("xin lỗi")) {
-        aiMessage = "Xin lỗi, tôi không tìm thấy bài hát nào phù hợp. Hãy thử từ khóa khác!";
+    // Safety check: If no results at all
+    if (songs.length === 0 && artists.length === 0 && albums.length === 0) {
+      // If user is searching but found nothing, show clear message
+      if (searchPerformed) {
+        aiMessage = "Xin lỗi, tôi không tìm thấy kết quả nào. Hãy thử từ khóa khác hoặc gõ 'gợi ý' để xem những bài hát hay! 🎵";
       }
     }
 
