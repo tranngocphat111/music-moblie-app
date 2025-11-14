@@ -1,14 +1,13 @@
 // routes/chat.js
 const express = require("express");
 const router = express.Router();
-const OpenAI = require("openai");
+const Groq = require("groq-sdk");
 const Song = require("../models/Song");
 const Artist = require("../models/Artist");
 
-// Initialize xAI Grok
-const xai = new OpenAI({
-  apiKey: process.env.XAI_API_KEY , // Dùng XAI_API_KEY hoặc GEMINI_API_KEY
-  baseURL: "https://api.x.ai/v1",
+// Initialize Groq AI
+const groq = new Groq({
+  apiKey: process.env.GROQ_API_KEY,
 });
 
 // Helper function to search songs
@@ -227,9 +226,9 @@ Câu hỏi: ${message}
 
 Trả lời NGẮN GỌN (1-2 câu), KHÔNG nêu tên bài hát cụ thể:`;
 
-    // Generate AI response using Grok
-    const completion = await xai.chat.completions.create({
-      model: "grok-beta", // hoặc "grok-2-latest"
+    // Generate AI response using Groq (Llama)
+    const completion = await groq.chat.completions.create({
+      model: "llama-3.1-8b-instant", // Nhanh và thông minh
       messages: [
         {
           role: "system",
