@@ -83,8 +83,8 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ error: "Message is required" });
     }
 
-    // Get AI model
-    const model = genAI.getGenerativeModel({ model: "gemini-pro" });
+    // Get AI model (using gemini-1.5-flash for faster responses)
+    const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
 
     // Analyze user intent and search database
     let songs = [];
