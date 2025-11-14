@@ -171,13 +171,11 @@ router.post("/sign-in", async (req, res) => {
   }
 });
 
-// Social authentication endpoint (Google, Facebook, etc.)
 router.post("/social-auth", async (req, res) => {
   try {
     const { provider, providerId, email, username, photoURL, accessToken } =
       req.body;
 
-    // Validate required fields
     if (!provider || !providerId || !email) {
       return res.status(400).json({
         message: "Missing required fields: provider, providerId, email",
@@ -375,19 +373,19 @@ router.post("/forgot-password", async (req, res) => {
       { expiresIn: "1h" }
     );
 
-    // Send email with reset link in background (non-blocking)
-    // This prevents the endpoint from waiting on the email provider and keeps
-    // the API response snappy. Errors are logged but do not block the response.
-    sendResetPasswordEmail(user.email, resetToken, user.username)
-      .then(() => console.log("Reset password email queued/sent"))
-      .catch((emailError) =>
-        console.error("Email service error (background):", emailError)
-      );
-
+    // ✅ TRẢ RESPONSE NGAY LẬP TỨC - KHÔNG ĐỢI EMAIL
     res.json({
       message: "Link reset password đã được gửi đến email của bạn",
       ...(process.env.NODE_ENV === "development" && { resetToken }),
     });
+
+    // ✅ GỬI EMAIL BACKGROUND (SAU KHI ĐÃ TRẢ RESPONSE)
+    // Không dùng await - để chạy background thực sự
+    sendResetPasswordEmail(user.email, resetToken, user.username)
+      .then(() => console.log("✅ Reset password email sent"))
+      .catch((emailError) =>
+        console.error("❌ Email service error (background):", emailError)
+      );
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
