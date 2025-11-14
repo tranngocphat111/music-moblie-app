@@ -2,6 +2,14 @@
 const express = require("express");
 const router = express.Router();
 const Artist = require("../models/Artist"); // Import model Artist
+const {
+  processMusicQuery,
+  validateMusicQuery,
+} = require("../middleware/musicController");
+
+// GET: Tìm kiếm thông minh nghệ sĩ với Gemini AI
+// Endpoint mới: /api/artists/smart-search?q=Cho tôi xem thông tin Sơn Tùng
+router.get("/smart-search", validateMusicQuery, processMusicQuery);
 
 // GET: Lấy TẤT CẢ nghệ sĩ
 router.get("/", async (req, res) => {

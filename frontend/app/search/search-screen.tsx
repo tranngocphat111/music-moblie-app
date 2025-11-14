@@ -73,7 +73,6 @@ const SearchScreen = () => {
           <View style={styles.header}>
             <Text style={styles.title}>Search</Text>
           </View>
-
           {/* Search Input */}
           <TouchableOpacity
             style={styles.searchContainer}
@@ -84,6 +83,31 @@ const SearchScreen = () => {
             <Text style={styles.searchPlaceholder}>
               What do you want to listen to?
             </Text>
+          </TouchableOpacity>
+          {/* Smart Search Button */}
+          <TouchableOpacity
+            style={styles.smartSearchButton}
+            onPress={() => router.push("/search/smart-search")}
+            activeOpacity={0.8}
+          >
+            <View style={styles.smartSearchContent}>
+              <View style={styles.smartSearchLeft}>
+                <Ionicons name="sparkles" size={24} color="#FFD700" />
+                <View style={styles.smartSearchText}>
+                  <Text style={styles.smartSearchTitle}>
+                    🤖 Tìm kiếm thông minh với AI
+                  </Text>
+                  <Text style={styles.smartSearchSubtitle}>
+                    Hỏi tôi bất cứ điều gì về âm nhạc
+                  </Text>
+                </View>
+              </View>
+              <Ionicons
+                name="arrow-forward"
+                size={20}
+                color={COLORS.primaryText}
+              />
+            </View>
           </TouchableOpacity>
 
           {/* Discover Sections */}
@@ -122,7 +146,6 @@ const SearchScreen = () => {
               </TouchableOpacity>
             ))}
           </View>
-
           {/* Info Section */}
           <View style={styles.infoSection}>
             <Ionicons
@@ -135,7 +158,6 @@ const SearchScreen = () => {
               albums, and playlists
             </Text>
           </View>
-
           {/* Spacing for TabBar and NowPlayingBar */}
           <View style={{ height: 140 }} />
         </ScrollView>
@@ -224,6 +246,38 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: COLORS.primaryText,
     marginBottom: 4,
+  },
+  smartSearchButton: {
+    backgroundColor: "rgba(255, 215, 0, 0.15)",
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 24,
+    borderWidth: 1.5,
+    borderColor: "rgba(255, 215, 0, 0.3)",
+  },
+  smartSearchContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  smartSearchLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    flex: 1,
+  },
+  smartSearchText: {
+    marginLeft: 12,
+    flex: 1,
+  },
+  smartSearchTitle: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: COLORS.primaryText,
+    marginBottom: 4,
+  },
+  smartSearchSubtitle: {
+    fontSize: 13,
+    color: COLORS.secondaryText,
   },
   discoverDescription: {
     fontSize: 13,

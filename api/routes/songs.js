@@ -2,6 +2,14 @@
 const express = require("express");
 const router = express.Router();
 const Song = require("../models/Song"); // Import model Song
+const {
+  processMusicQuery,
+  validateMusicQuery,
+} = require("../middleware/musicController");
+
+// GET: Tìm kiếm thông minh với Gemini AI
+// Endpoint mới: /api/songs/smart-search?q=Nghe nhạc Sơn Tùng MTP
+router.get("/smart-search", validateMusicQuery, processMusicQuery);
 
 // GET: Lấy TẤT CẢ bài hát
 router.get("/", async (req, res) => {
