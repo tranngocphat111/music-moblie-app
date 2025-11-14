@@ -66,11 +66,32 @@ export default function ForgotPasswordScreen() {
 
   // Gửi link reset
   const handleSendLink = async (email: string) => {
+    const startTime = Date.now();
+    console.log("\n📧 [FRONTEND] Forgot Password - Starting request");
+    console.log(`📝 [FRONTEND] Email input: ${email}`);
+    console.log(`⏰ [FRONTEND] Timestamp: ${new Date().toISOString()}`);
+
     try {
       setIsLoading(true);
+      console.log(`� [FRONTEND] Calling forgotPassword API...`);
+
       const response = await forgotPassword(email);
 
+      const responseTime = Date.now() - startTime;
+      console.log(`✅ [FRONTEND] Response received (${responseTime}ms)`);
+      console.log(
+        "📦 [FRONTEND] Response data:",
+        JSON.stringify(response, null, 2)
+      );
+
       if (response.resetToken) {
+        console.log(`🔑 [FRONTEND] Token received (Development mode)`);
+        console.log(
+          `🎯 [FRONTEND] Token preview: ${response.resetToken.substring(
+            0,
+            20
+          )}...`
+        );
         setResetToken(response.resetToken);
         Alert.alert(
           "Thành công",
@@ -78,6 +99,7 @@ export default function ForgotPasswordScreen() {
           [{ text: "Tiếp tục", onPress: () => setStep("reset") }]
         );
       } else {
+        console.log(`📨 [FRONTEND] Email sent (Production mode)`);
         Alert.alert(
           "Đã gửi email",
           response.message ||
@@ -85,9 +107,17 @@ export default function ForgotPasswordScreen() {
         );
       }
     } catch (error: any) {
-      console.error("Forgot password error:", error);
+      const errorTime = Date.now() - startTime;
+      console.error(`❌ [FRONTEND] Forgot password error (${errorTime}ms)`);
+      console.error("❌ [FRONTEND] Error details:", {
+        message: error.message,
+        response: error.response?.data,
+        status: error.response?.status,
+      });
       Alert.alert("Lỗi", error.message || "Không thể gửi email reset");
     } finally {
+      const totalTime = Date.now() - startTime;
+      console.log(`⏱️ [FRONTEND] Total time: ${totalTime}ms`);
       setIsLoading(false);
     }
   };

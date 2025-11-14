@@ -1,4 +1,3 @@
-//components/auth/SocialAuth
 import React, { useEffect, useState } from "react";
 import {
   View,
@@ -15,17 +14,17 @@ import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import * as Google from "expo-auth-session/providers/google";
 
-// Complete auth session
+// ⚠️ BẮT BUỘC: Gọi trước hook
 WebBrowser.maybeCompleteAuthSession();
 
-// Google OAuth Client IDs từ Google Cloud Console
+// 🔑 GOOGLE CLIENT IDs
 const GOOGLE_CONFIG = {
   webClientId:
-    "314532593412-n7bt5cdns58k6e7hh03chj5sv2p5k4mf.apps.googleusercontent.com",
+    "314532593412-f92vj9itmdjabrui1on0hcr0t3doglu0.apps.googleusercontent.com",
   iosClientId:
-    "314532593412-hhouj9paarf6v4qf4n8vt6i55697rksj.apps.googleusercontent.com",
+    "314532593412-0ebvade5vkc7o3veklf5d52osutc83qk.apps.googleusercontent.com",
   androidClientId:
-    "314532593412-hhouj9paarf6v4qf4n8vt6i55697rksj.apps.googleusercontent.com",
+    "314532593412-cvnmepi4fqsvigr76ecl8gdjt9lvaa09.apps.googleusercontent.com",
 };
 
 export default function SocialAuth() {
@@ -33,58 +32,47 @@ export default function SocialAuth() {
   const router = useRouter();
   const [googleLoading, setGoogleLoading] = useState(false);
 
-  // Google Auth Setup - CHỈ dùng Web Client ID
+  // ✅ CHỈ DÙNG EXPO PROXY URL - KHÔNG TẠO DYNAMIC URI
+  const redirectUri = "https://auth.expo.io/@anonymous/music-moblie-app";
+
+  console.log("🔗 Redirect URI:", redirectUri);
+
+  // ✅ CẤU HÌNH GOOGLE AUTH
   const [googleRequest, googleResponse, googlePromptAsync] =
     Google.useAuthRequest({
       clientId: GOOGLE_CONFIG.webClientId,
-      scopes: ["profile", "email", "openid"],
-      redirectUri: "https://auth.expo.io/@anonymous/music-moblie-app",
+      iosClientId: GOOGLE_CONFIG.iosClientId,
+      androidClientId: GOOGLE_CONFIG.androidClientId,
+      redirectUri: redirectUri,
+      scopes: ["profile", "email"],
     });
 
-  // Handle Google Response
+  // Handle response
   useEffect(() => {
     if (googleResponse?.type === "success") {
-      const { authentication } = googleResponse;
-      handleGoogleSignIn(authentication?.accessToken);
+      handleGoogleSignIn(googleResponse.authentication?.accessToken);
     } else if (googleResponse?.type === "error") {
-      console.error("❌ Google OAuth error:", googleResponse.error);
-      Alert.alert(
-        "Lỗi OAuth",
-        `Google OAuth thất bại: ${
-          googleResponse.error?.message || "Unknown error"
-        }`
-      );
+      Alert.alert("Lỗi", "Google OAuth thất bại");
     }
   }, [googleResponse]);
 
   const handleGoogleSignIn = async (accessToken: string | undefined) => {
     if (!accessToken) {
-      Alert.alert("Lỗi", "Không thể lấy access token từ Google");
+      Alert.alert("Lỗi", "Không thể lấy access token");
       return;
     }
 
     try {
       setGoogleLoading(true);
 
-      // Fetch user info from Google
+      // Lấy user info từ Google
       const userInfoResponse = await fetch(
         "https://www.googleapis.com/userinfo/v2/me",
-        {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        }
+        { headers: { Authorization: `Bearer ${accessToken}` } }
       );
-
-      if (!userInfoResponse.ok) {
-        const errorText = await userInfoResponse.text();
-        console.error("❌ Google API error:", errorText);
-        throw new Error(
-          `Google API error: ${userInfoResponse.status} - ${errorText}`
-        );
-      }
-
       const userInfo = await userInfoResponse.json();
 
-      // Call backend API
+      // Gọi backend API
       await socialAuth({
         provider: "google",
         providerId: userInfo.id,
@@ -98,11 +86,7 @@ export default function SocialAuth() {
         { text: "OK", onPress: () => router.replace("/" as any) },
       ]);
     } catch (error: any) {
-      console.error("❌ Login error:", error);
-      Alert.alert(
-        "Lỗi đăng nhập",
-        error.message || "Đăng nhập Google thất bại. Vui lòng thử lại."
-      );
+      Alert.alert("Lỗi", error.message || "Đăng nhập thất bại");
     } finally {
       setGoogleLoading(false);
     }
@@ -112,20 +96,18 @@ export default function SocialAuth() {
     if (googleRequest) {
       googlePromptAsync();
     } else {
-      Alert.alert("Lỗi", "Google Sign In chưa sẵn sàng. Vui lòng thử lại.");
+      Alert.alert("Lỗi", "Google Sign In chưa sẵn sàng");
     }
   };
 
   return (
     <View style={styles.socialContainer}>
-      {/* Divider with text */}
       <View style={styles.dividerContainer}>
         <View style={styles.dividerLine} />
         <Text style={styles.dividerText}>Hoặc đăng nhập với</Text>
         <View style={styles.dividerLine} />
       </View>
 
-      {/* Google button */}
       <View style={styles.socialIcons}>
         <TouchableOpacity
           activeOpacity={0.7}
@@ -142,10 +124,10 @@ export default function SocialAuth() {
             {googleLoading ? (
               <ActivityIndicator color="#fff" size="small" />
             ) : (
-              <>
+              <View style={styles.googleBtnContent}>
                 <FontAwesome name="google" size={20} color="#fff" />
                 <Text style={styles.googleBtnText}>Đăng nhập với Google</Text>
-              </>
+              </View>
             )}
           </LinearGradient>
         </TouchableOpacity>
@@ -173,7 +155,8 @@ const styles = StyleSheet.create({
   dividerText: {
     color: "rgba(255, 255, 255, 0.5)",
     fontSize: 13,
-    marginHorizontal: 16,
+    marginLeft: 16,
+    marginRight: 16,
     fontWeight: "500",
   },
   socialIcons: {
@@ -189,19 +172,23 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
-    gap: 12,
+    // Shadow for iOS
     shadowColor: "#DB4437",
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
+    shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
+    // Elevation for Android (not supported on web)
     elevation: 8,
+  },
+  googleBtnContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
   },
   googleBtnText: {
     color: "#fff",
     fontSize: 16,
     fontWeight: "600",
+    marginLeft: 12,
   },
 });

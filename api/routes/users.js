@@ -1,4 +1,3 @@
-// routes/users.js
 const express = require("express");
 const router = express.Router();
 require("dotenv").config();
@@ -10,15 +9,15 @@ const {
   sendResetPasswordEmail,
   sendWelcomeEmail,
   sendPasswordChangedEmail,
-} = require("../services/emailService");
+} = require("../services/sendgridService"); // ✅ FIXED: Dùng SendGrid thay vì nodemailer
 const JWT_SECRET = process.env.JWT_SECRET;
 const REFRESH_TOKEN_SECRET =
   process.env.REFRESH_TOKEN_SECRET || JWT_SECRET + "_refresh";
 
 // Helper function to find user by user_id or email
 const findUserByIdentifier = async (identifier) => {
-  return await User.findOne({ 
-    $or: [{ user_id: identifier }, { email: identifier }] 
+  return await User.findOne({
+    $or: [{ user_id: identifier }, { email: identifier }],
   });
 };
 
@@ -172,13 +171,11 @@ router.post("/sign-in", async (req, res) => {
   }
 });
 
-// Social authentication endpoint (Google, Facebook, etc.)
 router.post("/social-auth", async (req, res) => {
   try {
     const { provider, providerId, email, username, photoURL, accessToken } =
       req.body;
 
-    // Validate required fields
     if (!provider || !providerId || !email) {
       return res.status(400).json({
         message: "Missing required fields: provider, providerId, email",
@@ -354,20 +351,34 @@ router.put("/change-password", authenticateToken, async (req, res) => {
 
 // Forgot password - Generate reset token (simplified version without email)
 router.post("/forgot-password", async (req, res) => {
+  const startTime = Date.now();
+  console.log("\n📧 [FORGOT-PASSWORD] Request received:", {
+    email: req.body.email,
+    timestamp: new Date().toISOString(),
+  });
+
   try {
     const { email } = req.body;
 
     if (!email) {
+      console.log("❌ [FORGOT-PASSWORD] No email provided");
       return res.status(400).json({ message: "Email là bắt buộc" });
     }
 
+    console.log(`🔍 [FORGOT-PASSWORD] Looking up user: ${email}`);
     const user = await User.findOne({ email });
+
     if (!user) {
+      console.log(`⚠️ [FORGOT-PASSWORD] User not found: ${email}`);
       // Don't reveal if email exists for security
       return res.json({
         message: "Nếu email tồn tại, link reset password đã được gửi",
       });
     }
+
+    console.log(
+      `✅ [FORGOT-PASSWORD] User found: ${user.username} (${user._id})`
+    );
 
     // Generate reset token (valid for 1 hour)
     const resetToken = jwt.sign(
@@ -376,24 +387,36 @@ router.post("/forgot-password", async (req, res) => {
       { expiresIn: "1h" }
     );
 
-    // Send email with reset link
-    try {
-      await sendResetPasswordEmail(user.email, resetToken, user.username);
+    console.log(`🔑 [FORGOT-PASSWORD] Token generated (expires in 1h)`);
 
-      res.json({
-        message: "Link reset password đã được gửi đến email của bạn",
-        // Only return token in development mode
-        ...(process.env.NODE_ENV === "development" && { resetToken }),
+    const responseTime = Date.now() - startTime;
+    console.log(`⚡ [FORGOT-PASSWORD] Sending response (${responseTime}ms)`);
+
+    // ✅ TRẢ RESPONSE NGAY LẬP TỨC - KHÔNG ĐỢI EMAIL
+    res.json({
+      message: "Link reset password đã được gửi đến email của bạn",
+      ...(process.env.NODE_ENV === "development" && { resetToken }),
+    });
+
+    // ✅ GỬI EMAIL BACKGROUND (SAU KHI ĐÃ TRẢ RESPONSE)
+    console.log(`📨 [FORGOT-PASSWORD] Queuing email to: ${user.email}`);
+    sendResetPasswordEmail(user.email, resetToken, user.username)
+      .then(() => {
+        const totalTime = Date.now() - startTime;
+        console.log(
+          `✅ [FORGOT-PASSWORD] Email sent successfully (total: ${totalTime}ms)`
+        );
+      })
+      .catch((emailError) => {
+        const totalTime = Date.now() - startTime;
+        console.error(
+          `❌ [FORGOT-PASSWORD] Email failed (total: ${totalTime}ms):`,
+          emailError.message
+        );
       });
-    } catch (emailError) {
-      console.error("Email service error:", emailError);
-      // Still return success but log error
-      res.json({
-        message: "Link reset password đã được gửi đến email của bạn",
-        resetToken: resetToken, // Fallback for development
-      });
-    }
   } catch (err) {
+    const errorTime = Date.now() - startTime;
+    console.error(`❌ [FORGOT-PASSWORD] Error (${errorTime}ms):`, err.message);
     res.status(500).json({ message: err.message });
   }
 });
@@ -697,31 +720,34 @@ router.post("/:userId/playlists/:playlistId/songs", async (req, res) => {
 });
 
 // Remove song from playlist
-router.delete("/:userId/playlists/:playlistId/songs/:songId", async (req, res) => {
-  try {
-    const user = await findUserByIdentifier(req.params.userId);
-    if (!user) {
-      return res.status(404).json({ message: "User not found" });
+router.delete(
+  "/:userId/playlists/:playlistId/songs/:songId",
+  async (req, res) => {
+    try {
+      const user = await findUserByIdentifier(req.params.userId);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+
+      const playlist = user.playlists.find(
+        (p) => p.playlist_id === parseInt(req.params.playlistId)
+      );
+
+      if (!playlist) {
+        return res.status(404).json({ message: "Playlist not found" });
+      }
+
+      playlist.songs = playlist.songs.filter(
+        (s) => s.song_id !== parseInt(req.params.songId)
+      );
+
+      await user.save();
+      res.json(playlist);
+    } catch (err) {
+      res.status(500).json({ message: err.message });
     }
-
-    const playlist = user.playlists.find(
-      (p) => p.playlist_id === parseInt(req.params.playlistId)
-    );
-
-    if (!playlist) {
-      return res.status(404).json({ message: "Playlist not found" });
-    }
-
-    playlist.songs = playlist.songs.filter(
-      (s) => s.song_id !== parseInt(req.params.songId)
-    );
-
-    await user.save();
-    res.json(playlist);
-  } catch (err) {
-    res.status(500).json({ message: err.message });
   }
-});
+);
 
 // Delete playlist
 router.delete("/:userId/playlists/:playlistId", async (req, res) => {
@@ -774,16 +800,18 @@ router.patch("/:userId/playlists/:playlistId", async (req, res) => {
 // Add song to listen history with ATOMIC operation (NO version conflict)
 router.post("/:userId/history", async (req, res) => {
   try {
-    const { song_id, title, artist, image_url, audio_url, duration, lyric } = req.body;
+    const { song_id, title, artist, image_url, audio_url, duration, lyric } =
+      req.body;
     const parsedSongId = parseInt(song_id);
+
+    console.log(
+      `💾 Saving history for user: ${req.params.userId}, song: ${title}`
+    );
 
     // Use ATOMIC findOneAndUpdate to avoid version conflicts completely
     const user = await User.findOneAndUpdate(
-      { 
-        $or: [
-          { user_id: req.params.userId }, 
-          { email: req.params.userId }
-        ] 
+      {
+        $or: [{ user_id: req.params.userId }, { email: req.params.userId }],
       },
       [
         {
@@ -800,8 +828,8 @@ router.post("/:userId/history", async (req, res) => {
                     audio_url: audio_url || "",
                     duration: duration || 0,
                     lyric: lyric || [],
-                    listened_at: new Date()
-                  }
+                    listened_at: new Date(),
+                  },
                 ],
                 {
                   $slice: [
@@ -809,20 +837,20 @@ router.post("/:userId/history", async (req, res) => {
                       $filter: {
                         input: { $ifNull: ["$listen_history", []] },
                         as: "item",
-                        cond: { $ne: ["$$item.song_id", parsedSongId] }
-                      }
+                        cond: { $ne: ["$$item.song_id", parsedSongId] },
+                      },
                     },
-                    99  // Keep only 99 old items (+ 1 new = 100 total)
-                  ]
-                }
-              ]
-            }
-          }
-        }
+                    99, // Keep only 99 old items (+ 1 new = 100 total)
+                  ],
+                },
+              ],
+            },
+          },
+        },
       ],
-      { 
-        new: true,  // Return updated document
-        runValidators: true
+      {
+        new: true, // Return updated document
+        runValidators: true,
       }
     );
 
@@ -830,12 +858,15 @@ router.post("/:userId/history", async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
+    console.log(
+      `✅ History saved successfully, total items: ${user.listen_history.length}`
+    );
     return res.status(201).json(user.listen_history);
-    
   } catch (err) {
-    return res.status(500).json({ 
+    console.error("❌ Error saving history:", err);
+    return res.status(500).json({
       message: "Failed to save history",
-      error: err.message 
+      error: err.message,
     });
   }
 });
@@ -872,7 +903,7 @@ router.delete("/:userId/history", async (req, res) => {
 
     user.listen_history = [];
     await user.save();
-    
+
     res.json({ message: "History cleared successfully" });
   } catch (err) {
     res.status(500).json({ message: err.message });

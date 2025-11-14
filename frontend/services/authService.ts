@@ -274,26 +274,57 @@ export const changePassword = async (
 export const forgotPassword = async (
   email: string
 ): Promise<ForgotPasswordResponse> => {
+  const startTime = Date.now();
+  console.log("\n🌐 [AUTH-SERVICE] forgotPassword called");
+  console.log(`📧 [AUTH-SERVICE] Email: ${email}`);
+  console.log(`🔗 [AUTH-SERVICE] API URL: ${API_URL}/users/forgot-password`);
+
   try {
+    console.log(`📤 [AUTH-SERVICE] Sending POST request...`);
     const fetchPromise = fetch(`${API_URL}/users/forgot-password`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email }),
     });
 
-    // Use longer timeout (30s) for email service
+    console.log(
+      `⏳ [AUTH-SERVICE] Waiting for response (timeout: 60s - includes cold start)...`
+    );
+    // Use longer timeout (60s) for Render.com cold start + email service
     const response = (await Promise.race([
       fetchPromise,
-      createTimeoutPromise(30000),
+      createTimeoutPromise(60000), // ⚠️ Tăng lên 60s cho cold start
     ])) as Response;
 
+    const responseTime = Date.now() - startTime;
+    console.log(`📥 [AUTH-SERVICE] Response received (${responseTime}ms)`);
+    console.log(
+      `📊 [AUTH-SERVICE] Status: ${response.status} ${response.statusText}`
+    );
+    console.log(`📋 [AUTH-SERVICE] Headers:`, {
+      contentType: response.headers.get("content-type"),
+      contentLength: response.headers.get("content-length"),
+    });
+
     if (!response.ok) {
+      console.log(`❌ [AUTH-SERVICE] Response not OK: ${response.status}`);
       const errorData = await response.json().catch(() => ({}));
+      console.log(`❌ [AUTH-SERVICE] Error data:`, errorData);
       handleApiError(response, errorData, "Gửi email reset");
     }
 
-    return response.json();
-  } catch (error) {
+    const data = await response.json();
+    const totalTime = Date.now() - startTime;
+    console.log(`✅ [AUTH-SERVICE] Success (total: ${totalTime}ms)`);
+    console.log(`📦 [AUTH-SERVICE] Response data:`, data);
+
+    return data;
+  } catch (error: any) {
+    const errorTime = Date.now() - startTime;
+    console.error(`❌ [AUTH-SERVICE] Error (${errorTime}ms)`);
+    console.error(`❌ [AUTH-SERVICE] Error type: ${error.constructor.name}`);
+    console.error(`❌ [AUTH-SERVICE] Error message: ${error.message}`);
+
     if (error instanceof TypeError && error.message.includes("fetch")) {
       throw new Error("Không thể kết nối đến server. Kiểm tra kết nối mạng");
     }
