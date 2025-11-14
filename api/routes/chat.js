@@ -84,7 +84,7 @@ router.post("/", async (req, res) => {
     }
 
     // Get AI model (using gemini-2.5-pro for better accuracy)
-    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash-exp" });
+    const model = genAI.getGenerativeModel({ model: "gemini-2.5-pro" });
 
     // Analyze user intent and search database
     let songs = [];
