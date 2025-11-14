@@ -70,6 +70,18 @@ const AppHeader: React.FC = () => {
 
         <TouchableOpacity
           style={styles.iconButton}
+          onPress={() => router.push("/chat")}
+          activeOpacity={0.7}
+        >
+          <Ionicons
+            name="chatbubbles"
+            size={28}
+            color={COLORS.primaryText}
+          />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.iconButton}
           onPress={handleAccountPress}
           activeOpacity={0.7}
         >

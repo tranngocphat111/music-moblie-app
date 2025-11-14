@@ -6,6 +6,8 @@ export default function ChatLayout() {
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: "#0a0e27" },
+        animation: "fade",
+        presentation: "transparentModal",
       }}
     >
       <Stack.Screen name="index" />
