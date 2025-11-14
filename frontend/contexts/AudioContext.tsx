@@ -452,6 +452,9 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       setIsPlaying(true);
       setPositionMillis(0);
       setCurrentLyricIndex(-1);
+      
+      // Save to history when song is loaded and playing
+      saveToHistory(song);
     } catch (err) {
       console.error("loadAndPlaySong error", err);
     }
