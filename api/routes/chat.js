@@ -1,12 +1,15 @@
 // routes/chat.js
 const express = require("express");
 const router = express.Router();
-const { GoogleGenerativeAI } = require("@google/generative-ai");
+const OpenAI = require("openai");
 const Song = require("../models/Song");
 const Artist = require("../models/Artist");
 
-// Initialize Gemini AI
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+// Initialize xAI Grok
+const xai = new OpenAI({
+  apiKey: process.env.XAI_API_KEY , // Dùng XAI_API_KEY hoặc GEMINI_API_KEY
+  baseURL: "https://api.x.ai/v1",
+});
 
 // Helper function to search songs
 async function searchSongs(query) {
@@ -82,9 +85,6 @@ router.post("/", async (req, res) => {
     if (!message || typeof message !== "string") {
       return res.status(400).json({ error: "Message is required" });
     }
-
-    // Get AI model (using gemini-2.5-pro for better accuracy)
-    const model = genAI.getGenerativeModel({ model: "llama-3.1-8b-instant" });
 
     // Analyze user intent and search database
     let songs = [];
@@ -227,10 +227,24 @@ Câu hỏi: ${message}
 
 Trả lời NGẮN GỌN (1-2 câu), KHÔNG nêu tên bài hát cụ thể:`;
 
-    // Generate AI response
-    const result = await model.generateContent(systemPrompt);
-    const response = await result.response;
-    let aiMessage = response.text();
+    // Generate AI response using Grok
+    const completion = await xai.chat.completions.create({
+      model: "grok-beta", // hoặc "grok-2-latest"
+      messages: [
+        {
+          role: "system",
+          content: systemPrompt,
+        },
+        {
+          role: "user",
+          content: message,
+        },
+      ],
+      temperature: 0.7,
+      max_tokens: 500,
+    });
+    
+    let aiMessage = completion.choices[0].message.content;
     
     // Safety check: If AI mentions songs but we have no results, add disclaimer
     if (songs.length === 0 && artists.length === 0) {
