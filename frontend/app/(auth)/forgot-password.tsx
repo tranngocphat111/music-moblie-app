@@ -59,7 +59,6 @@ export default function ForgotPasswordScreen() {
   // Check if there's a token in URL (from email link)
   useEffect(() => {
     if (token && typeof token === "string") {
-      console.log("✅ Token từ email link:", token);
       setResetToken(token);
       setStep("reset");
     }
@@ -69,9 +68,7 @@ export default function ForgotPasswordScreen() {
   const handleSendLink = async (email: string) => {
     try {
       setIsLoading(true);
-      console.log("🔍 Email được gửi đến API:", email);
       const response = await forgotPassword(email);
-      console.log("✅ Response từ API:", response);
 
       if (response.resetToken) {
         setResetToken(response.resetToken);

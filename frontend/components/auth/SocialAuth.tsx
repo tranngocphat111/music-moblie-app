@@ -45,7 +45,6 @@ export default function SocialAuth() {
   useEffect(() => {
     if (googleResponse?.type === "success") {
       const { authentication } = googleResponse;
-      console.log("✅ Google OAuth success:", googleResponse);
       handleGoogleSignIn(authentication?.accessToken);
     } else if (googleResponse?.type === "error") {
       console.error("❌ Google OAuth error:", googleResponse.error);
@@ -55,8 +54,6 @@ export default function SocialAuth() {
           googleResponse.error?.message || "Unknown error"
         }`
       );
-    } else if (googleResponse?.type === "cancel") {
-      console.log("⚠️ User cancelled Google login");
     }
   }, [googleResponse]);
 
@@ -68,10 +65,8 @@ export default function SocialAuth() {
 
     try {
       setGoogleLoading(true);
-      console.log("🔑 Access token:", accessToken.substring(0, 20) + "...");
 
       // Fetch user info from Google
-      console.log("📡 Fetching user info from Google...");
       const userInfoResponse = await fetch(
         "https://www.googleapis.com/userinfo/v2/me",
         {
@@ -88,10 +83,8 @@ export default function SocialAuth() {
       }
 
       const userInfo = await userInfoResponse.json();
-      console.log("👤 User info:", userInfo);
 
       // Call backend API
-      console.log("📡 Calling backend API...");
       await socialAuth({
         provider: "google",
         providerId: userInfo.id,
@@ -101,7 +94,6 @@ export default function SocialAuth() {
         accessToken,
       });
 
-      console.log("✅ Login successful!");
       Alert.alert("Thành công", "Đăng nhập Google thành công!", [
         { text: "OK", onPress: () => router.replace("/" as any) },
       ]);

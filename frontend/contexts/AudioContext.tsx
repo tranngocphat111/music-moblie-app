@@ -144,7 +144,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
           }
         }
       } catch (error) {
-        console.error("Error updating position:", error);
+        // Silently fail
       }
     }, 1000);
 
@@ -163,7 +163,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
         playThroughEarpieceAndroid: false,
       });
     } catch (e) {
-      console.warn("Failed to set audio mode", e);
+      // Silently fail
     }
   };
 
@@ -171,7 +171,6 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
     try {
       // 🔒 LOCK: Prevent spam clicking - if already loading, ignore this request
       if (isLoadingRef.current) {
-        console.log("⚠️ Already loading a song, ignoring spam click");
         return;
       }
       
@@ -191,7 +190,6 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
 
       // 🔒 Set loading flag to prevent concurrent loads
       isLoadingRef.current = true;
-      console.log("🔒 Loading song:", song.title);
 
       // Stop and unload previous song
       await stopPlayback();
@@ -252,9 +250,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       
       // 🔓 Unlock after successfully loading
       isLoadingRef.current = false;
-      console.log("✅ Song loaded successfully");
     } catch (err) {
-      console.error("playSong error", err);
       await stopPlayback();
       // 🔓 Unlock even on error
       isLoadingRef.current = false;
@@ -274,13 +270,10 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       try {
         const userEmail = await AsyncStorage.getItem("userEmail");
         if (!userEmail) {
-          console.log("⚠️ No user email found, skipping history save");
           return;
         }
-
-        console.log("💾 Saving to history:", song.title, "for user:", userEmail);
         
-        const response = await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/history`, {
+        await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/history`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -293,16 +286,8 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
             lyric: song.lyric || [],
           }),
         });
-
-        if (response.ok) {
-          const result = await response.json();
-          console.log("✅ History saved successfully, total items:", result.length);
-        } else {
-          const errorText = await response.text();
-          console.error("❌ Failed to save history:", response.status, errorText);
-        }
       } catch (error) {
-        console.error("💥 Error saving to history:", error);
+        // Silently fail
       }
     }, 2000); // 2 seconds debounce (increased from 1s to avoid conflicts)
   };
@@ -351,7 +336,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
         }
       }
     } catch (err) {
-      console.error("togglePlayPause error", err);
+      // Silently fail
     }
   };
 
@@ -363,22 +348,13 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
     const song = currentSongRef.current;
     const shuffleOn = isShuffleOnRef.current;
     
-    console.log("playNext called:", { 
-      currentIdx, 
-      queueLength: currentQueue.length, 
-      repeatMode: currentRepeatMode,
-      shuffleOn 
-    });
-    
     if (currentIdx == null || currentQueue.length === 0) {
-      console.log("playNext: No queue or currentIndex");
       return;
     }
     
     // Repeat ONE - replay the same song indefinitely
     if (currentRepeatMode === "one") {
       if (song && soundRef.current) {
-        console.log("Repeat ONE: Restarting song");
         // Seek to beginning instead of reloading
         await soundRef.current.setPositionAsync(0);
         setPositionMillis(0);
@@ -397,7 +373,6 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       
       if (availableIndices.length > 0) {
         nextIndex = availableIndices[Math.floor(Math.random() * availableIndices.length)];
-        console.log(`Shuffle ON: Random next index ${nextIndex}`);
       } else {
         // Only one song in queue, go to first
         nextIndex = 0;
@@ -411,12 +386,10 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
     if (!shuffleOn && nextIndex >= currentQueue.length) {
       if (currentRepeatMode === "all") {
         // Repeat ALL - go back to first song in queue
-        console.log("Repeat ALL: Going back to first song");
         const firstSong = currentQueue[0];
         await loadAndPlaySong(firstSong, 0);
       } else {
         // Repeat OFF - create new random queue (10 songs) from playlist
-        console.log("Repeat OFF: Creating new random queue");
         if (currentPlaylist.length > 0) {
           const shuffled = [...currentPlaylist].sort(() => Math.random() - 0.5);
           const newQueue = shuffled.slice(0, 10); // Only take 10 songs
@@ -427,7 +400,6 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     } else {
       // Play next song in queue
-      console.log(`Playing next song at index ${nextIndex}`);
       const nextSong = currentQueue[nextIndex];
       await loadAndPlaySong(nextSong, nextIndex);
     }
@@ -438,12 +410,10 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
     try {
       // 🔒 LOCK: Prevent spam clicking during auto-play (next/previous)
       if (isLoadingRef.current) {
-        console.log("⚠️ Already loading a song, skipping");
         return;
       }
       
       isLoadingRef.current = true;
-      console.log("🔒 Loading next/prev song:", song.title);
       
       await ensureAudioMode();
       
@@ -466,7 +436,6 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
         const playbackStatus = status as AVPlaybackStatusSuccess;
 
         if (playbackStatus.didJustFinish) {
-          console.log("Song finished, calling playNext");
           playNext();
           return;
         }
@@ -504,9 +473,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       
       // 🔓 Unlock after successfully loading
       isLoadingRef.current = false;
-      console.log("✅ Next/prev song loaded successfully");
     } catch (err) {
-      console.error("loadAndPlaySong error", err);
       // 🔓 Unlock even on error
       isLoadingRef.current = false;
     }
@@ -530,7 +497,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
         setIsPlaying(false);
         setCurrentLyricIndex(-1);
       } catch (error) {
-        console.error("Error stopping playback:", error);
+        // Silently fail
       }
     }
     // Reset loading flag when stopping
@@ -545,7 +512,6 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({
       setPositionMillis(millis);
       setIsSeeking(false);
     } catch (error) {
-      console.error("Error seeking:", error);
       setIsSeeking(false);
     }
   };

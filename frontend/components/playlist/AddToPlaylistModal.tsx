@@ -62,14 +62,11 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
     try {
       setLoading(true);
       const url = `${API_URL}/users/${encodeURIComponent(userEmail)}/playlists`;
-      console.log("Loading playlists from:", url);
       
       const response = await fetch(url);
-      console.log("Response status:", response.status);
       
       if (!response.ok) {
         const errorText = await response.text();
-        console.error("Error response:", errorText);
         
         // If getting HTML instead of JSON, show friendly message
         if (errorText.includes('<!DOCTYPE') || errorText.includes('<html')) {
@@ -85,7 +82,6 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
       }
       
       const data = await response.json();
-      console.log("Playlists loaded:", data);
       const loadedPlaylists = Array.isArray(data) ? data : [];
       setPlaylists(loadedPlaylists);
       

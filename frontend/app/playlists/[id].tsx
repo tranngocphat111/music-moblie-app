@@ -165,8 +165,6 @@ export default function PlaylistDetailScreen() {
     const normalizedId = songIdCandidate != null ? String(songIdCandidate) : null;
     const catalogSong = normalizedId ? songsMap[normalizedId] : undefined;
 
-    console.log("Enriching song ID:", normalizedId, "Found in catalog:", !!catalogSong);
-
     // Extract artist name from catalog
     const catalogArtist = catalogSong?.artist
       ? typeof catalogSong.artist === "string"
@@ -194,49 +192,38 @@ export default function PlaylistDetailScreen() {
       audio_url: songEntry?.audio_url || catalogSong?.audio_url || "",
     };
 
-    console.log("Enriched:", enrichedSong.title, "Artist:", enrichedSong.artist, "Duration:", enrichedSong.duration);
     return enrichedSong;
   };
 
   const loadPlaylist = async () => {
     if (!user?.email) return;
     if (Object.keys(songsMap).length === 0) {
-      console.log("Songs catalog not loaded yet, waiting...");
       return;
     }
 
     try {
       setLoading(true);
-      console.log("Loading playlist ID:", id);
       
       const response = await fetch(`${API_URL}/users/${encodeURIComponent(user.email)}/playlists`);
       if (response.ok) {
         const playlists = await response.json();
-        console.log("All playlists:", playlists);
         
         const found = playlists.find((p: Playlist) => p.playlist_id === parseInt(id));
         if (found) {
-          console.log("Found playlist:", found.name, "with", found.songs?.length || 0, "songs");
-          console.log("Raw songs data:", found.songs);
-          
           // Map songs with catalog data
           const enrichedSongs = Array.isArray(found.songs)
             ? found.songs.map((song: any) => enrichSongWithCatalog(song))
             : [];
-          
-          console.log("Final enriched songs:", enrichedSongs);
           
           setPlaylist({
             ...found,
             songs: enrichedSongs,
           });
           setEditName(found.name);
-        } else {
-          console.log("Playlist not found with ID:", id);
         }
       }
     } catch (error) {
-      console.error("Error loading playlist:", error);
+      // Silently fail
     } finally {
       setLoading(false);
     }

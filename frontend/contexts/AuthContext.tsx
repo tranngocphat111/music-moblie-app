@@ -116,8 +116,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       await AsyncStorage.setItem("userToken", data.token);
       setToken(data.token);
-
-      console.log("✅ Token refreshed successfully");
     } catch (error) {
       console.error("Error refreshing token:", error);
       await logout();

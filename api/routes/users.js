@@ -777,8 +777,6 @@ router.post("/:userId/history", async (req, res) => {
     const { song_id, title, artist, image_url, audio_url, duration, lyric } = req.body;
     const parsedSongId = parseInt(song_id);
 
-    console.log(`💾 Saving history for user: ${req.params.userId}, song: ${title}`);
-
     // Use ATOMIC findOneAndUpdate to avoid version conflicts completely
     const user = await User.findOneAndUpdate(
       { 
@@ -832,11 +830,9 @@ router.post("/:userId/history", async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
-    console.log(`✅ History saved successfully, total items: ${user.listen_history.length}`);
     return res.status(201).json(user.listen_history);
     
   } catch (err) {
-    console.error("❌ Error saving history:", err);
     return res.status(500).json({ 
       message: "Failed to save history",
       error: err.message 

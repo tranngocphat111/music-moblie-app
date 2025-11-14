@@ -15,6 +15,9 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PlayerControls } from "./PlayerControls";
 import { QueueList } from "./QueueList";
+import { useAuth } from "@/contexts/AuthContext";
+import { API_URL } from "@/constants/Api";
+import { AddToPlaylistModal } from "../playlist/AddToPlaylistModal";
 
 const { width, height } = Dimensions.get("window");
 
@@ -68,6 +71,7 @@ export function PlayerModal({
   onJumpToQueueItem,
 }: PlayerModalProps) {
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
   const flatListRef = useRef<FlatList>(null);
   const lyricScrollViewRef = useRef<ScrollView>(null);
   const [activePageIndex, setActivePageIndex] = useState(0);
@@ -76,6 +80,29 @@ export function PlayerModal({
   const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rotateAnim = useRef(new Animated.Value(0)).current;
   const lyricPositions = useRef<number[]>([]).current;
+  const [isFavorite, setIsFavorite] = useState(false);
+  const [showPlaylistModal, setShowPlaylistModal] = useState(false);
+
+  // Load favorite status when song changes
+  useEffect(() => {
+    const loadFavoriteStatus = async () => {
+      if (!selectedSong || !user?.email) {
+        setIsFavorite(false);
+        return;
+      }
+      try {
+        const res = await fetch(`${API_URL}/users/${encodeURIComponent(user.email)}/favorites`);
+        if (res.ok) {
+          const data = await res.json();
+          const exists = Array.isArray(data) && data.some((s: any) => s.song_id === selectedSong.song_id);
+          setIsFavorite(Boolean(exists));
+        }
+      } catch (err) {
+        // Silent fail
+      }
+    };
+    loadFavoriteStatus();
+  }, [selectedSong?.song_id, user?.email]);
 
   // Reset rotation when song changes
   useEffect(() => {
@@ -185,6 +212,54 @@ export function PlayerModal({
     setActivePageIndex(Math.round(index));
   };
 
+  // Open Add to Playlist modal
+  const handleAddToPlaylist = () => {
+    if (!selectedSong || !user?.email) return;
+    setShowPlaylistModal(true);
+  };
+
+  // Toggle favorite
+  const handleToggleFavorite = async () => {
+    if (!selectedSong || !user?.email) return;
+    
+    try {
+      const songData = {
+        song_id: selectedSong.song_id,
+        title: selectedSong.title,
+        image_url: selectedSong.image_url,
+        artist: selectedSong.artist?.name ?? (selectedSong.artist ?? "Unknown"),
+        duration: selectedSong.duration,
+        audio_url: selectedSong.audio_url,
+      };
+
+      if (isFavorite) {
+        // Remove from favorites
+        const res = await fetch(
+          `${API_URL}/users/${encodeURIComponent(user.email)}/favorites/${selectedSong.song_id}`,
+          { method: "DELETE" }
+        );
+        if (res.ok) {
+          setIsFavorite(false);
+        }
+      } else {
+        // Add to favorites
+        const res = await fetch(
+          `${API_URL}/users/${encodeURIComponent(user.email)}/favorites`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(songData),
+          }
+        );
+        if (res.ok) {
+          setIsFavorite(true);
+        }
+      }
+    } catch (err) {
+      // Silent fail
+    }
+  };
+
   const renderPlayerPage = () => {
     if (!selectedSong) return null;
     const artistName = selectedSong.artist.name;
@@ -215,17 +290,41 @@ export function PlayerModal({
         </Text>
 
         <View style={styles.playerActionsTop}>
-          <TouchableOpacity>
-            <Ionicons name="share-social-outline" size={24} color="white" />
+          <TouchableOpacity style={styles.actionButton} activeOpacity={0.7}>
+            <View style={styles.actionButtonInner}>
+              <Ionicons name="share-social-outline" size={22} color="#FFFFFF" />
+            </View>
           </TouchableOpacity>
-          <TouchableOpacity>
-            <Ionicons name="list-outline" size={24} color="white" />
+          <TouchableOpacity 
+            style={styles.actionButton} 
+            activeOpacity={0.7}
+            onPress={handleAddToPlaylist}
+          >
+            <View style={styles.actionButtonInner}>
+              <Ionicons 
+                name="add-circle-outline" 
+                size={22} 
+                color="#FFFFFF" 
+              />
+            </View>
           </TouchableOpacity>
-          <TouchableOpacity>
-            <Ionicons name="heart-outline" size={24} color="white" />
+          <TouchableOpacity 
+            style={styles.actionButton} 
+            activeOpacity={0.7}
+            onPress={handleToggleFavorite}
+          >
+            <View style={styles.actionButtonInner}>
+              <Ionicons 
+                name={isFavorite ? "heart" : "heart-outline"} 
+                size={22} 
+                color={isFavorite ? "#1DB954" : "#FFFFFF"} 
+              />
+            </View>
           </TouchableOpacity>
-          <TouchableOpacity>
-            <Ionicons name="download-outline" size={24} color="white" />
+          <TouchableOpacity style={styles.actionButton} activeOpacity={0.7}>
+            <View style={styles.actionButtonInner}>
+              <Ionicons name="download-outline" size={22} color="#FFFFFF" />
+            </View>
           </TouchableOpacity>
         </View>
       </View>
@@ -237,7 +336,10 @@ export function PlayerModal({
 
     return (
       <View style={styles.lyricsPageContainer}>
-        <Text style={styles.lyricsHeader}>Lyrics</Text>
+        <View style={styles.lyricsHeaderContainer}>
+          <Ionicons name="musical-notes" size={24} color="#1DB954" style={styles.lyricsIcon} />
+          <Text style={styles.lyricsHeader}>Lyrics</Text>
+        </View>
         <ScrollView
           ref={lyricScrollViewRef}
           style={styles.lyricsScrollView}
@@ -306,7 +408,7 @@ export function PlayerModal({
         <View style={{ flex: 1, paddingTop: insets.top }}>
           <View style={styles.headerContainer}>
             <TouchableOpacity onPress={onClose} style={{ padding: 8 }}>
-              <Ionicons name="arrow-back" size={24} color="white" />
+              <Ionicons name="chevron-down" size={28} color="white" />
             </TouchableOpacity>
             <View style={styles.paginationContainer}>
               <View
@@ -362,9 +464,17 @@ export function PlayerModal({
               onToggleRepeat={onToggleRepeat}
               onToggleShuffle={onToggleShuffle}
             />
+            </View>
           </View>
-        </View>
-      </LinearGradient>
+        </LinearGradient>
+      {user?.email && (
+        <AddToPlaylistModal
+          visible={showPlaylistModal}
+          onClose={() => setShowPlaylistModal(false)}
+          song={selectedSong}
+          userEmail={user.email}
+        />
+      )}
     </Modal>
   );
 }
@@ -477,11 +587,32 @@ const styles = StyleSheet.create({
   },
   playerActionsTop: {
     flexDirection: "row",
-    justifyContent: "space-around",
-    width: "80%",
+    justifyContent: "center",
+    gap: 16,
     paddingHorizontal: 20,
-    marginTop: height * 0.012, // Responsive margin
+    marginTop: height * 0.012,
     marginBottom: height * 0.024,
+  },
+  actionButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "rgba(255, 255, 255, 0.1)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.15)",
+    justifyContent: "center",
+    alignItems: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  actionButtonInner: {
+    width: "100%",
+    height: "100%",
+    justifyContent: "center",
+    alignItems: "center",
   },
   lyricsPageContainer: {
     width: width,
@@ -489,13 +620,22 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingTop: height * 0.024,
   },
-  lyricsHeader: {
-    fontSize: width > 400 ? 20 : 18, // Responsive font size
-    fontWeight: "700",
-    color: "#fff",
-    marginTop: height * 0.024, // Responsive margin
+  lyricsHeaderContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    marginTop: height * 0.024,
     marginBottom: height * 0.024,
-    letterSpacing: 1,
+  },
+  lyricsIcon: {
+    marginRight: -5,
+  },
+  lyricsHeader: {
+    fontSize: 20,
+    fontWeight: "700",
+    color: "#FFFFFF",
+    letterSpacing: 0.5,
   },
   lyricsScrollView: {
     width: "100%",
@@ -504,26 +644,27 @@ const styles = StyleSheet.create({
   lyricsContainer: {
     alignItems: "center",
     paddingHorizontal: 30,
+    paddingBottom: 40,
   },
   lyricLine: {
-    fontSize: width > 400 ? 16 : 14, // Responsive font size
-    color: "rgba(255, 255, 255, 0.7)", // Brighter text for better visibility
+    fontSize: width > 400 ? 17 : 15,
+    color: "rgba(255, 255, 255, 0.6)",
     textAlign: "center",
-    marginBottom: height * 0.032, // Responsive spacing (approximately 26px on standard screens)
-    lineHeight: width > 400 ? 20 : 18,
-    paddingHorizontal: 10,
-    textShadowColor: "rgba(0, 0, 0, 0.8)", // Add text shadow for depth
+    marginBottom: height * 0.032,
+    lineHeight: width > 400 ? 26 : 24,
+    paddingHorizontal: 20,
+    textShadowColor: "rgba(0, 0, 0, 0.8)",
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
   },
   highlightedLyric: {
     color: "#1DB954",
-    fontSize: width > 400 ? 16 : 14,
-    fontWeight: "700", // In đậm
+    fontSize: width > 400 ? 19 : 17,
+    fontWeight: "700",
     marginBottom: height * 0.032,
-    textShadowColor: "rgba(0, 0, 0, 0.8)",
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 3,
+    textShadowColor: "rgba(29, 185, 84, 0.5)",
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 6,
   },
   controlsBackgroundLayer: {
     // Đặt layer này dưới nội dung PlayerControls
