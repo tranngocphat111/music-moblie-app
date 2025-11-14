@@ -11,6 +11,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import AIChatButton from "@/components/home/AIChatButton";
 import TabBar from "@/components/home/TabBar";
 import NowPlayingBar from "@/components/home/NowPlayingBar";
 
@@ -139,6 +140,9 @@ const SearchScreen = () => {
           {/* Spacing for TabBar and NowPlayingBar */}
           <View style={{ height: 140 }} />
         </ScrollView>
+
+        {/* AI Chat Button */}
+        <AIChatButton />
 
         {/* Now Playing Bar */}
         <NowPlayingBar />

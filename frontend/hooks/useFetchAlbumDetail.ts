@@ -60,7 +60,7 @@ export const useFetchAlbumDetail = (albumId: string | string[] | undefined) => {
             albumDescription = artistAlbum.description;
           }
         } catch (artistErr) {
-          console.log("Could not fetch artist data for album description");
+          // Silently fail
         }
 
         const albumDetail: AlbumDetail = {
