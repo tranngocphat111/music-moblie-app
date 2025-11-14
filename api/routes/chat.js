@@ -130,7 +130,10 @@ router.post("/", async (req, res) => {
     const isGreeting = /^(xin chào|chào|hello|hi|hey|how are you|bạn là ai|bạn tên gì)/i.test(message.trim());
     
     // Detect if user is specifically asking for albums
-    const isAlbumQuery = /album/i.test(message);
+    const isAlbumQuery = /album|album mới|new album/i.test(message);
+    
+    // Detect if user is specifically asking for artists
+    const isArtistQuery = /(ca sĩ|nghệ sĩ|artist|singer).*(hot|nổi tiếng|trending|popular)|hot.*(ca sĩ|nghệ sĩ|artist)/i.test(message);
     
     // Detect search intent - More comprehensive patterns
     const searchPatterns = [
@@ -163,11 +166,20 @@ router.post("/", async (req, res) => {
         keywords = message.trim();
       }
 
-      if (keywords && keywords.length > 1) {
+      // If asking for "album mới" or "ca sĩ hot" without specific keywords, still search
+      if ((isAlbumQuery || isArtistQuery) && (!keywords || keywords.length <= 1)) {
+        keywords = ""; // Empty keyword means get all
+      }
+
+      // Handle search with keywords
+      if (keywords !== undefined && keywords.length > 1) {
         // If user asks specifically about albums, ONLY search albums
         if (isAlbumQuery) {
           albums = await searchAlbums(keywords);
           // Also search artists if album query (to show artist albums)
+          artists = await searchArtists(keywords);
+        } else if (isArtistQuery) {
+          // If user asks specifically about artists, ONLY search artists
           artists = await searchArtists(keywords);
         } else {
           // Normal search: songs, artists, and albums
@@ -176,7 +188,8 @@ router.post("/", async (req, res) => {
           albums = await searchAlbums(keywords);
           
           // IMPORTANT: If we found artists but no songs, get songs from those artists
-          if (artists.length > 0 && songs.length === 0 && !isAlbumQuery) {
+          // BUT only if user is NOT specifically asking for artists
+          if (artists.length > 0 && songs.length === 0 && !isAlbumQuery && !isArtistQuery) {
             // Get all songs from the found artists
             const artistNames = artists.map(a => a.name);
             for (const artistName of artistNames) {
@@ -231,10 +244,11 @@ router.post("/", async (req, res) => {
       lowerMessage.includes("hot") ||
       lowerMessage.includes("trending") ||
       lowerMessage.includes("hay nhất") ||
-      lowerMessage.includes("mới nhất")
+      lowerMessage.includes("mới nhất") ||
+      lowerMessage.includes("mới")
     ) {
-      // If asking about albums specifically, get random albums
-      if (isAlbumQuery) {
+      // If asking about albums specifically (album mới, new album)
+      if (isAlbumQuery || lowerMessage.includes("album mới")) {
         const allArtists = await getAllArtists();
         allArtists.forEach(artist => {
           if (artist.albums && artist.albums.length > 0) {
@@ -248,10 +262,25 @@ router.post("/", async (req, res) => {
             });
           }
         });
+        // Sort by release date (newest first) if available
+        albums.sort((a, b) => {
+          const dateA = new Date(a.release_date || 0);
+          const dateB = new Date(b.release_date || 0);
+          return dateB - dateA;
+        });
         albums = albums.slice(0, 5); // Take first 5 albums
-        contextData += "\n\nGợi ý albums:\n";
+        contextData += "\n\nAlbums mới:\n";
         albums.forEach((album, idx) => {
           contextData += `${idx + 1}. "${album.title}" - ${album.artist_name}\n`;
+        });
+      } else if (isArtistQuery || (lowerMessage.includes("hot") && (lowerMessage.includes("ca sĩ") || lowerMessage.includes("nghệ sĩ")))) {
+        // If asking about hot artists, get random artists
+        artists = await getAllArtists();
+        // Shuffle and take first 5
+        artists = artists.sort(() => Math.random() - 0.5).slice(0, 5);
+        contextData += "\n\nCa sĩ hot:\n";
+        artists.forEach((artist, idx) => {
+          contextData += `${idx + 1}. ${artist.name} - ${artist.bio}\n`;
         });
       } else {
         // Otherwise get random songs

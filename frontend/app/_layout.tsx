@@ -42,7 +42,10 @@ export default function RootLayout() {
               />
               <Stack.Screen 
                 name="chat" 
-                options={{ animation: "slide_from_right" }}
+                options={{ 
+                  animation: "fade",
+                  presentation: "transparentModal",
+                }}
               />
             </Stack>
           </ChatProvider>
