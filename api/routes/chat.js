@@ -187,12 +187,67 @@ router.post("/", async (req, res) => {
 
     // Đơn giản hóa tối đa: Chỉ tìm kiếm dữ liệu, để AI tự phân tích và xử lý mọi thứ
     const isGreeting = /^(xin chào|chào|hello|hi|hey|how are you)/i.test(message.trim());
+    const lowerMessage = message.toLowerCase();
     
     // Tìm kiếm tất cả dữ liệu có thể liên quan (songs, artists, albums, và tất cả dữ liệu hệ thống)
-    const [songs, artists, albums, allSongs, allArtists] = await Promise.all([
-      isGreeting ? [] : searchSongs(message),
-      isGreeting ? [] : searchArtists(message),
-      isGreeting ? [] : searchAlbums(message),
+    let songs = [];
+    let artists = [];
+    let albums = [];
+    
+    if (!isGreeting) {
+      // Tìm kiếm cơ bản
+      [songs, artists, albums] = await Promise.all([
+        searchSongs(message),
+        searchArtists(message),
+        searchAlbums(message),
+      ]);
+      
+      // Nếu hỏi về ca sĩ/nghệ sĩ nhưng không tìm thấy, thử tìm lại với từ khóa đơn giản hơn
+      if (artists.length === 0 && (lowerMessage.includes("ca sĩ") || lowerMessage.includes("nghệ sĩ") || lowerMessage.includes("artist") || lowerMessage.includes("singer"))) {
+        // Loại bỏ các từ "ca sĩ", "nghệ sĩ" và tìm lại
+        const cleanMessage = message.replace(/(ca sĩ|nghệ sĩ|artist|singer)/gi, "").trim();
+        if (cleanMessage) {
+          artists = await searchArtists(cleanMessage);
+        }
+      }
+      
+      // Nếu hỏi về album nhưng không tìm thấy, thử tìm lại với từ khóa đơn giản hơn
+      if (albums.length === 0 && lowerMessage.includes("album")) {
+        const cleanMessage = message.replace(/album/gi, "").trim();
+        if (cleanMessage) {
+          albums = await searchAlbums(cleanMessage);
+        }
+      }
+      
+      // Nếu tìm thấy artist nhưng chưa có songs, lấy songs của artist đó
+      if (artists.length > 0 && songs.length === 0) {
+        for (const artist of artists) {
+          const artistSongs = await searchSongs(artist.name);
+          songs.push(...artistSongs);
+        }
+        // Remove duplicates
+        songs = songs.filter((song, index, self) =>
+          index === self.findIndex((s) => s.song_id === song.song_id)
+        );
+      }
+      
+      // Nếu tìm thấy album nhưng chưa có artist, lấy artist của album đó
+      if (albums.length > 0 && artists.length === 0) {
+        for (const album of albums) {
+          if (album.artist_name) {
+            const foundArtists = await searchArtists(album.artist_name);
+            artists.push(...foundArtists);
+          }
+        }
+        // Remove duplicates
+        artists = artists.filter((artist, index, self) =>
+          index === self.findIndex((a) => a.artist_id === artist.artist_id)
+        );
+      }
+    }
+    
+    // Lấy tất cả dữ liệu hệ thống để AI có context
+    const [allSongs, allArtists] = await Promise.all([
       getAllSongs(),
       getAllArtists(),
     ]);
@@ -228,11 +283,13 @@ router.post("/", async (req, res) => {
     // Tạo system prompt chi tiết bằng ngôn ngữ tự nhiên - để AI tự hiểu và xử lý
     let systemPrompt = `Bạn là trợ lý âm nhạc thông minh của ứng dụng SPTunes. Bạn giúp người dùng tìm kiếm và khám phá âm nhạc.
 
-QUAN TRỌNG NHẤT:
+QUAN TRỌNG NHẤT - ĐỌC KỸ:
 - Bạn CHỈ được sử dụng dữ liệu có trong hệ thống SPTunes (danh sách bên dưới)
 - TUYỆT ĐỐI KHÔNG được tự bịa, KHÔNG được nói về bài hát/album/nghệ sĩ KHÔNG CÓ trong danh sách
-- KHÔNG được dựa vào kiến thức bên ngoài (Google, Wikipedia, Spotify, Apple Music...)
+- KHÔNG được dựa vào kiến thức bên ngoài (Google, Wikipedia, Spotify, Apple Music, YouTube, TikTok...)
+- KHÔNG được dùng kiến thức của bạn về âm nhạc thực tế
 - Nếu người dùng hỏi về bài hát/album/nghệ sĩ KHÔNG CÓ trong danh sách → trả lời: "Bài hát/album/nghệ sĩ này hiện không có trong dữ liệu của chúng tôi."
+- Nếu danh sách bên dưới TRỐNG (không có dữ liệu) → trả lời: "Bài hát/album/nghệ sĩ này hiện không có trong dữ liệu của chúng tôi."
 
 CÁCH BẠN XỬ LÝ CÁC LOẠI CÂU HỎI (tự nhiên, không cần keyword chính xác):
 
@@ -246,13 +303,16 @@ CÁCH BẠN XỬ LÝ CÁC LOẠI CÂU HỎI (tự nhiên, không cần keyword c
    → Tìm bài hát trong danh sách có sẵn. Nếu có, trả lời ngắn gọn rằng có thể phát bài đó, và bài hát sẽ được hiển thị để người dùng bật. Nếu không có, trả lời: "Bài hát này hiện không có trong dữ liệu của chúng tôi."
 
 4. KHI NGƯỜI DÙNG HỎI VỀ NGHỆ SĨ (bất kỳ cách nào: "X là ai", "Nghệ sĩ Y", "Ca sĩ Z", "Nghệ sĩ Y có bao nhiêu bài"):
-   → Tìm nghệ sĩ trong danh sách có sẵn. Nếu có, cung cấp thông tin về nghệ sĩ đó (tên, bio). 
-   → Nếu được hỏi về số lượng bài hát, ĐẾM số bài hát của nghệ sĩ đó từ danh sách bài hát có sẵn và trả lời chính xác (ví dụ: "Nghệ sĩ X có Y bài hát").
-   → Nếu không có, trả lời: "Nghệ sĩ này hiện không có trong dữ liệu của chúng tôi."
+   → Tìm nghệ sĩ trong danh sách "NGHỆ SĨ TÌM ĐƯỢC" bên dưới. 
+   → Nếu CÓ trong danh sách: cung cấp thông tin về nghệ sĩ đó (tên, bio). Nếu được hỏi về số lượng bài hát, ĐẾM số bài hát của nghệ sĩ đó từ danh sách "BÀI HÁT TÌM ĐƯỢC" và trả lời chính xác (ví dụ: "Nghệ sĩ X có Y bài hát").
+   → Nếu KHÔNG CÓ trong danh sách: trả lời: "Nghệ sĩ này hiện không có trong dữ liệu của chúng tôi."
+   → TUYỆT ĐỐI KHÔNG được nói về nghệ sĩ không có trong danh sách, dù bạn có biết về họ từ kiến thức bên ngoài.
 
 5. KHI NGƯỜI DÙNG HỎI VỀ ALBUM (bất kỳ cách nào: "Album X", "Album mới", "Album của Y"):
-   → Tìm album trong danh sách có sẵn. Nếu có, giới thiệu album đó và album sẽ được hiển thị. Nếu không có, trả lời: "Album này hiện không có trong dữ liệu của chúng tôi."
-   → TUYỆT ĐỐI KHÔNG được nói về album không có trong danh sách.
+   → Tìm album trong danh sách "ALBUM TÌM ĐƯỢC" bên dưới.
+   → Nếu CÓ trong danh sách: giới thiệu album đó và album sẽ được hiển thị.
+   → Nếu KHÔNG CÓ trong danh sách: trả lời: "Album này hiện không có trong dữ liệu của chúng tôi."
+   → TUYỆT ĐỐI KHÔNG được nói về album không có trong danh sách, dù bạn có biết về album đó từ kiến thức bên ngoài.
 
 6. KHI NGƯỜI DÙNG GỢI Ý NHẠC THEO TÂM TRẠNG (bất kỳ cách nào: "Gợi ý nhạc vui", "Nhạc buồn", chỉ "Vui", "Buồn", "Tôi buồn"):
    → TỰ NHẬN DIỆN tâm trạng từ câu hỏi (vui, buồn, workout, ballad, rock, pop...).
