@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import { useAuth } from "../../contexts/AuthContext";
 import { API_URL } from "../../constants/Api";
 
@@ -18,6 +19,7 @@ interface StatItemProps {
   color: string;
   delay?: number;
   isLoading?: boolean;
+  onPress?: () => void;
 }
 
 const StatItem = ({
@@ -27,6 +29,7 @@ const StatItem = ({
   color,
   delay = 0,
   isLoading = false,
+  onPress,
 }: StatItemProps) => {
   const scaleAnim = useRef(new Animated.Value(0.8)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -56,7 +59,11 @@ const StatItem = ({
         { opacity: fadeAnim, transform: [{ scale: scaleAnim }] },
       ]}
     >
-      <TouchableOpacity activeOpacity={0.8}>
+      <TouchableOpacity
+        activeOpacity={0.8}
+        onPress={onPress}
+        disabled={!onPress}
+      >
         <View style={styles.statCard}>
           <View
             style={[styles.iconContainer, { backgroundColor: color + "20" }]}
@@ -80,6 +87,7 @@ const StatItem = ({
 };
 
 export default function ProfileStats() {
+  const router = useRouter();
   const { user } = useAuth();
   const [stats, setStats] = useState({
     playlists: 0,
@@ -172,6 +180,7 @@ export default function ProfileStats() {
           color="#4FC3F7"
           delay={0}
           isLoading={loading}
+          onPress={() => router.push("/history" as any)}
         />
         <StatItem
           icon="list"
@@ -180,6 +189,7 @@ export default function ProfileStats() {
           color="#1DB954"
           delay={50}
           isLoading={loading}
+          onPress={() => router.push("/playlists" as any)}
         />
         <StatItem
           icon="albums"
@@ -200,6 +210,7 @@ export default function ProfileStats() {
           color="#F06292"
           delay={150}
           isLoading={loading}
+          onPress={() => router.push("/playlists?tab=favorites" as any)}
         />
         <StatItem
           icon="download"

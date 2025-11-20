@@ -13,7 +13,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { API_URL } from "@/constants/Api";
 import TabBar from "@/components/home/TabBar";
@@ -42,200 +42,205 @@ interface FavoriteSong {
 }
 
 // Animated Favorite Item Component - MOVED OUTSIDE to prevent re-creation
-const AnimatedFavoriteItem = React.memo(({ 
-  item, 
-  index, 
-  isCurrentSong,
-  onPress,
-  onRemove,
-  songsMap 
-}: { 
-  item: FavoriteSong; 
-  index: number;
-  isCurrentSong: boolean;
-  onPress: () => void;
-  onRemove: (songId: string) => void;
-  songsMap: any;
-}) => {
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(40)).current;
-  const scaleAnim = useRef(new Animated.Value(1)).current;
-  const imageScaleAnim = useRef(new Animated.Value(0.8)).current;
-  const glowAnim = useRef(new Animated.Value(0)).current;
+const AnimatedFavoriteItem = React.memo(
+  ({
+    item,
+    index,
+    isCurrentSong,
+    onPress,
+    onRemove,
+    songsMap,
+  }: {
+    item: FavoriteSong;
+    index: number;
+    isCurrentSong: boolean;
+    onPress: () => void;
+    onRemove: (songId: string) => void;
+    songsMap: any;
+  }) => {
+    const fadeAnim = useRef(new Animated.Value(0)).current;
+    const slideAnim = useRef(new Animated.Value(40)).current;
+    const scaleAnim = useRef(new Animated.Value(1)).current;
+    const imageScaleAnim = useRef(new Animated.Value(0.8)).current;
+    const glowAnim = useRef(new Animated.Value(0)).current;
 
-  // Entrance animation - chỉ chạy 1 lần
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(fadeAnim, {
+    // Entrance animation - chỉ chạy 1 lần
+    useEffect(() => {
+      Animated.parallel([
+        Animated.timing(fadeAnim, {
+          toValue: 1,
+          duration: 700,
+          delay: index * 50,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.spring(slideAnim, {
+          toValue: 0,
+          delay: index * 50,
+          tension: 60,
+          friction: 8,
+          useNativeDriver: true,
+        }),
+        Animated.spring(imageScaleAnim, {
+          toValue: 1,
+          delay: index * 50 + 100,
+          tension: 50,
+          friction: 6,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }, []); // Empty deps - chỉ chạy khi mount
+
+    // Glow animation cho current song
+    useEffect(() => {
+      if (isCurrentSong) {
+        Animated.loop(
+          Animated.sequence([
+            Animated.timing(glowAnim, {
+              toValue: 1,
+              duration: 1500,
+              easing: Easing.inOut(Easing.ease),
+              useNativeDriver: false,
+            }),
+            Animated.timing(glowAnim, {
+              toValue: 0,
+              duration: 1500,
+              easing: Easing.inOut(Easing.ease),
+              useNativeDriver: false,
+            }),
+          ])
+        ).start();
+      } else {
+        glowAnim.setValue(0);
+      }
+    }, [isCurrentSong]); // Chỉ chạy khi isCurrentSong thay đổi
+
+    const handlePressIn = () => {
+      Animated.spring(scaleAnim, {
+        toValue: 0.96,
+        useNativeDriver: true,
+      }).start();
+    };
+
+    const handlePressOut = () => {
+      Animated.spring(scaleAnim, {
         toValue: 1,
-        duration: 700,
-        delay: index * 50,
-        easing: Easing.out(Easing.cubic),
+        tension: 100,
+        friction: 5,
         useNativeDriver: true,
-      }),
-      Animated.spring(slideAnim, {
-        toValue: 0,
-        delay: index * 50,
-        tension: 60,
-        friction: 8,
-        useNativeDriver: true,
-      }),
-      Animated.spring(imageScaleAnim, {
-        toValue: 1,
-        delay: index * 50 + 100,
-        tension: 50,
-        friction: 6,
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, []); // Empty deps - chỉ chạy khi mount
+      }).start();
+    };
 
-  // Glow animation cho current song
-  useEffect(() => {
-    if (isCurrentSong) {
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(glowAnim, {
-            toValue: 1,
-            duration: 1500,
-            easing: Easing.inOut(Easing.ease),
-            useNativeDriver: false,
-          }),
-          Animated.timing(glowAnim, {
-            toValue: 0,
-            duration: 1500,
-            easing: Easing.inOut(Easing.ease),
-            useNativeDriver: false,
-          }),
-        ])
-      ).start();
-    } else {
-      glowAnim.setValue(0);
-    }
-  }, [isCurrentSong]); // Chỉ chạy khi isCurrentSong thay đổi
+    const imageUri =
+      item.image_url && item.image_url.trim() !== "" ? item.image_url : null;
+    const glowOpacity = glowAnim.interpolate({
+      inputRange: [0, 1],
+      outputRange: [0.3, 0.8],
+    });
 
-  const handlePressIn = () => {
-    Animated.spring(scaleAnim, {
-      toValue: 0.96,
-      useNativeDriver: true,
-    }).start();
-  };
-
-  const handlePressOut = () => {
-    Animated.spring(scaleAnim, {
-      toValue: 1,
-      tension: 100,
-      friction: 5,
-      useNativeDriver: true,
-    }).start();
-  };
-
-  const imageUri = item.image_url && item.image_url.trim() !== "" ? item.image_url : null;
-  const glowOpacity = glowAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.3, 0.8],
-  });
-
-  return (
-    <Animated.View
-      style={{
-        opacity: fadeAnim,
-        transform: [
-          { translateY: slideAnim },
-          { scale: scaleAnim },
-        ],
-      }}
-    >
-      {isCurrentSong && (
-        <Animated.View
-          style={[
-            styles.glowEffect,
-            { opacity: glowOpacity },
-          ]}
-        >
-          <LinearGradient
-            colors={['rgba(29, 185, 84, 0.2)', 'transparent']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={StyleSheet.absoluteFill}
-          />
-        </Animated.View>
-      )}
-      <TouchableOpacity 
-        style={[styles.favoriteItem, isCurrentSong && styles.selectedFavoriteItem]}
-        onPress={onPress}
-        onPressIn={handlePressIn}
-        onPressOut={handlePressOut}
-        activeOpacity={0.9}
+    return (
+      <Animated.View
+        style={{
+          opacity: fadeAnim,
+          transform: [{ translateY: slideAnim }, { scale: scaleAnim }],
+        }}
       >
-        <Animated.View
-          style={{
-            transform: [{ scale: imageScaleAnim }],
-          }}
-        >
-          {imageUri ? (
-            <Image 
-              source={{ uri: imageUri }} 
-              style={styles.favoriteImage}
+        {isCurrentSong && (
+          <Animated.View style={[styles.glowEffect, { opacity: glowOpacity }]}>
+            <LinearGradient
+              colors={["rgba(29, 185, 84, 0.2)", "transparent"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={StyleSheet.absoluteFill}
             />
-          ) : (
-            <View style={[styles.favoriteImage, styles.favoritePlaceholder]}>
-              <Ionicons name="musical-note" size={24} color="#1DB954" />
-            </View>
-          )}
-          {isCurrentSong && (
-            <View style={styles.playingIndicator}>
-              <Ionicons name="volume-high" size={14} color="#1DB954" />
-            </View>
-          )}
-        </Animated.View>
-        <View style={styles.favoriteInfo}>
-          <Text 
-            style={[
-              styles.favoriteTitle,
-              isCurrentSong && styles.currentFavoriteTitle
-            ]} 
-            numberOfLines={1}
-          >
-            {item.title}
-          </Text>
-          <Text 
-            style={[
-              styles.favoriteArtist,
-              isCurrentSong && styles.currentFavoriteArtist
-            ]} 
-            numberOfLines={1}
-          >
-            {item.artist}
-          </Text>
-        </View>
+          </Animated.View>
+        )}
         <TouchableOpacity
-          style={styles.favoriteHeart}
-          onPress={(e) => {
-            e.stopPropagation();
-            onRemove(item.song_id);
-          }}
+          style={[
+            styles.favoriteItem,
+            isCurrentSong && styles.selectedFavoriteItem,
+          ]}
+          onPress={onPress}
+          onPressIn={handlePressIn}
+          onPressOut={handlePressOut}
+          activeOpacity={0.9}
         >
-          <Ionicons name="heart" size={24} color="#1DB954" />
+          <Animated.View
+            style={{
+              transform: [{ scale: imageScaleAnim }],
+            }}
+          >
+            {imageUri ? (
+              <Image source={{ uri: imageUri }} style={styles.favoriteImage} />
+            ) : (
+              <View style={[styles.favoriteImage, styles.favoritePlaceholder]}>
+                <Ionicons name="musical-note" size={24} color="#1DB954" />
+              </View>
+            )}
+            {isCurrentSong && (
+              <View style={styles.playingIndicator}>
+                <Ionicons name="volume-high" size={14} color="#1DB954" />
+              </View>
+            )}
+          </Animated.View>
+          <View style={styles.favoriteInfo}>
+            <Text
+              style={[
+                styles.favoriteTitle,
+                isCurrentSong && styles.currentFavoriteTitle,
+              ]}
+              numberOfLines={1}
+            >
+              {item.title}
+            </Text>
+            <Text
+              style={[
+                styles.favoriteArtist,
+                isCurrentSong && styles.currentFavoriteArtist,
+              ]}
+              numberOfLines={1}
+            >
+              {item.artist}
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.favoriteHeart}
+            onPress={(e) => {
+              e.stopPropagation();
+              onRemove(item.song_id);
+            }}
+          >
+            <Ionicons name="heart" size={24} color="#1DB954" />
+          </TouchableOpacity>
         </TouchableOpacity>
-      </TouchableOpacity>
-    </Animated.View>
-  );
-});
+      </Animated.View>
+    );
+  }
+);
 
 export default function PlaylistsScreen() {
-  const [activeTab, setActiveTab] = useState<"playlists" | "favorites">("playlists");
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
+  const [activeTab, setActiveTab] = useState<"playlists" | "favorites">(
+    "playlists"
+  );
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [favorites, setFavorites] = useState<FavoriteSong[]>([]);
   const [loading, setLoading] = useState(false);
   const { user } = useAuth();
   const audio = useAudio();
   const { songsMap } = useSongsCatalog(); // Use shared catalog context
-  
+
   // Animation refs
   const loadingRotation = useRef(new Animated.Value(0)).current;
   const headerFadeAnim = useRef(new Animated.Value(0)).current;
   const tabSlideAnim = useRef(new Animated.Value(-50)).current;
+
+  // Set initial tab from URL params
+  useEffect(() => {
+    if (tab === "favorites") {
+      setActiveTab("favorites");
+    }
+  }, [tab]);
 
   // Mount animations
   useEffect(() => {
@@ -283,66 +288,78 @@ export default function PlaylistsScreen() {
     try {
       setLoading(true);
       if (activeTab === "playlists") {
-        const response = await fetch(`${API_URL}/users/${encodeURIComponent(user.email)}/playlists`);
+        const response = await fetch(
+          `${API_URL}/users/${encodeURIComponent(user.email)}/playlists`
+        );
         if (response.ok) {
           const data = await response.json();
           const rawPlaylists = Array.isArray(data) ? data : [];
-          
+
           // Map playlists with song catalog data
           const mappedPlaylists = rawPlaylists.map((playlist) => {
             const enrichedSongs = Array.isArray(playlist.songs)
               ? playlist.songs.map((song: any) => {
                   const songId = String(song.song_id ?? song.songId ?? "");
                   const catalogSong = songsMap[songId];
-                  
+
                   return {
                     ...song,
                     song_id: song.song_id ?? catalogSong?.song_id ?? songId,
                     title: song.title || catalogSong?.title || "Unknown Song",
                     image_url: song.image_url || catalogSong?.image_url || "",
-                    artist: song.artist || catalogSong?.artist?.name || catalogSong?.artist || "Unknown Artist",
+                    artist:
+                      song.artist ||
+                      catalogSong?.artist?.name ||
+                      catalogSong?.artist ||
+                      "Unknown Artist",
                     duration: song.duration ?? catalogSong?.duration ?? 0,
                     audio_url: song.audio_url || catalogSong?.audio_url || "",
                   };
                 })
               : [];
-            
+
             return {
               ...playlist,
               songs: enrichedSongs,
             };
           });
-          
+
           setPlaylists(mappedPlaylists);
         }
       } else {
-        const response = await fetch(`${API_URL}/users/${encodeURIComponent(user.email)}/favorites`);
+        const response = await fetch(
+          `${API_URL}/users/${encodeURIComponent(user.email)}/favorites`
+        );
         if (response.ok) {
           const data = await response.json();
           const rawFavorites = Array.isArray(data) ? data : [];
-          
+
           // Map favorites with song catalog data
           const mappedFavorites = rawFavorites.map((fav: any) => {
             const songId = String(fav.song_id ?? fav.songId ?? "");
             const catalogSong = songsMap[songId];
-            
+
             return {
               ...fav,
               song_id: String(fav.song_id ?? catalogSong?.song_id ?? songId),
               title: fav.title || catalogSong?.title || "Unknown Song",
               image_url: fav.image_url || catalogSong?.image_url || "",
-              artist: fav.artist || catalogSong?.artist?.name || catalogSong?.artist || "Unknown Artist",
+              artist:
+                fav.artist ||
+                catalogSong?.artist?.name ||
+                catalogSong?.artist ||
+                "Unknown Artist",
               duration: fav.duration ?? catalogSong?.duration ?? 0,
               audio_url: fav.audio_url || catalogSong?.audio_url || "",
             };
           });
-          
+
           setFavorites(mappedFavorites);
         }
       }
     } catch (error) {
       // Silently fail
-    } finally{
+    } finally {
       setLoading(false);
     }
   };
@@ -359,7 +376,9 @@ export default function PlaylistsScreen() {
           onPress: async () => {
             try {
               const response = await fetch(
-                `${API_URL}/users/${encodeURIComponent(user!.email)}/playlists/${playlistId}`,
+                `${API_URL}/users/${encodeURIComponent(
+                  user!.email
+                )}/playlists/${playlistId}`,
                 { method: "DELETE" }
               );
               if (response.ok) {
@@ -380,7 +399,9 @@ export default function PlaylistsScreen() {
   const handleRemoveFavorite = async (songId: string) => {
     try {
       const response = await fetch(
-        `${API_URL}/users/${encodeURIComponent(user!.email)}/favorites/${songId}`,
+        `${API_URL}/users/${encodeURIComponent(
+          user!.email
+        )}/favorites/${songId}`,
         { method: "DELETE" }
       );
       if (response.ok) {
@@ -393,17 +414,22 @@ export default function PlaylistsScreen() {
 
   const renderPlaylistItem = ({ item }: { item: Playlist }) => {
     // Get cover image from first song or use placeholder
-    const firstSong = item.songs && item.songs.length > 0 ? item.songs[0] : null;
-    const coverImage = firstSong?.image_url && firstSong.image_url.trim() !== "" 
-      ? firstSong.image_url 
-      : null;
-    
+    const firstSong =
+      item.songs && item.songs.length > 0 ? item.songs[0] : null;
+    const coverImage =
+      firstSong?.image_url && firstSong.image_url.trim() !== ""
+        ? firstSong.image_url
+        : null;
+
     // Get unique artists
-    const artists = [...new Set(item.songs.map(s => s.artist || "Unknown Artist"))];
-    const artistText = artists.length > 3 
-      ? `${artists.slice(0, 3).join(", ")}...` 
-      : artists.join(", ");
-    
+    const artists = [
+      ...new Set(item.songs.map((s) => s.artist || "Unknown Artist")),
+    ];
+    const artistText =
+      artists.length > 3
+        ? `${artists.slice(0, 3).join(", ")}...`
+        : artists.join(", ");
+
     return (
       <TouchableOpacity
         style={styles.playlistCard}
@@ -453,16 +479,26 @@ export default function PlaylistsScreen() {
     );
   };
 
-  const renderFavoriteItem = ({ item, index }: { item: FavoriteSong; index: number }) => {
+  const renderFavoriteItem = ({
+    item,
+    index,
+  }: {
+    item: FavoriteSong;
+    index: number;
+  }) => {
     const catalogSong = songsMap[String(item.song_id)];
     const songForAudio: Song = {
       _id: item.song_id,
-      song_id: typeof item.song_id === 'string' ? parseInt(item.song_id) : item.song_id,
+      song_id:
+        typeof item.song_id === "string"
+          ? parseInt(item.song_id)
+          : item.song_id,
       title: item.title || "Unknown Song",
       image_url: item.image_url,
-      artist: typeof item.artist === "string" 
-        ? { artist_id: 0, name: item.artist } 
-        : { artist_id: 0, name: item.artist || "Unknown Artist" },
+      artist:
+        typeof item.artist === "string"
+          ? { artist_id: 0, name: item.artist }
+          : { artist_id: 0, name: item.artist || "Unknown Artist" },
       duration: item.duration || 0,
       audio_url: item.audio_url,
       album: { album_id: 0, title: "", release_date: "" },
@@ -477,12 +513,16 @@ export default function PlaylistsScreen() {
           const catalog = songsMap[String(song.song_id)];
           return {
             _id: song.song_id,
-            song_id: typeof song.song_id === 'string' ? parseInt(song.song_id) : song.song_id,
+            song_id:
+              typeof song.song_id === "string"
+                ? parseInt(song.song_id)
+                : song.song_id,
             title: song.title,
             image_url: song.image_url,
-            artist: typeof song.artist === "string" 
-              ? { artist_id: 0, name: song.artist } 
-              : { artist_id: 0, name: song.artist },
+            artist:
+              typeof song.artist === "string"
+                ? { artist_id: 0, name: song.artist }
+                : { artist_id: 0, name: song.artist },
             duration: song.duration,
             audio_url: song.audio_url,
             album: { album_id: 0, title: "", release_date: "" },
@@ -496,8 +536,8 @@ export default function PlaylistsScreen() {
     };
 
     return (
-      <AnimatedFavoriteItem 
-        item={item} 
+      <AnimatedFavoriteItem
+        item={item}
         index={index}
         isCurrentSong={isCurrentSong}
         onPress={handlePress}
@@ -507,24 +547,27 @@ export default function PlaylistsScreen() {
     );
   };
 
-
   const spin = loadingRotation.interpolate({
     inputRange: [0, 1],
-    outputRange: ['0deg', '360deg'],
+    outputRange: ["0deg", "360deg"],
   });
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
       {/* Animated Header */}
-      <Animated.View 
+      <Animated.View
         style={[
           styles.header,
           {
             opacity: headerFadeAnim,
-            transform: [{ translateY: headerFadeAnim.interpolate({
-              inputRange: [0, 1],
-              outputRange: [-20, 0],
-            })}],
+            transform: [
+              {
+                translateY: headerFadeAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [-20, 0],
+                }),
+              },
+            ],
           },
         ]}
       >
@@ -532,7 +575,7 @@ export default function PlaylistsScreen() {
       </Animated.View>
 
       {/* Animated Tabs */}
-      <Animated.View 
+      <Animated.View
         style={[
           styles.tabContainer,
           {
@@ -546,7 +589,12 @@ export default function PlaylistsScreen() {
           onPress={() => setActiveTab("playlists")}
           activeOpacity={0.8}
         >
-          <Text style={[styles.tabText, activeTab === "playlists" && styles.activeTabText]}>
+          <Text
+            style={[
+              styles.tabText,
+              activeTab === "playlists" && styles.activeTabText,
+            ]}
+          >
             Playlists
           </Text>
         </TouchableOpacity>
@@ -555,7 +603,12 @@ export default function PlaylistsScreen() {
           onPress={() => setActiveTab("favorites")}
           activeOpacity={0.8}
         >
-          <Text style={[styles.tabText, activeTab === "favorites" && styles.activeTabText]}>
+          <Text
+            style={[
+              styles.tabText,
+              activeTab === "favorites" && styles.activeTabText,
+            ]}
+          >
             Favorites
           </Text>
         </TouchableOpacity>
@@ -564,7 +617,7 @@ export default function PlaylistsScreen() {
       {/* Content */}
       {loading ? (
         <LinearGradient
-          colors={['#1a1a1a', '#121212', '#0a0a0a']}
+          colors={["#1a1a1a", "#121212", "#0a0a0a"]}
           style={styles.loadingContainer}
         >
           <Animated.View
@@ -576,9 +629,7 @@ export default function PlaylistsScreen() {
               <Ionicons name="disc" size={60} color="#1DB954" />
             </View>
           </Animated.View>
-          <Text style={styles.loadingText}>
-            Loading {activeTab}...
-          </Text>
+          <Text style={styles.loadingText}>Loading {activeTab}...</Text>
         </LinearGradient>
       ) : activeTab === "playlists" ? (
         <FlatList
