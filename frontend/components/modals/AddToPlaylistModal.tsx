@@ -381,6 +381,7 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
                 <TouchableOpacity
                   style={[styles.playlistItem, isSelected && styles.playlistItemSelected]}
                   onPress={() => togglePlaylistSelection(item.playlist_id)}
+                  activeOpacity={0.7}
                 >
                   <View style={[styles.checkbox, isSelected && styles.checkboxSelected]}>
                     {isSelected && <Ionicons name="checkmark" size={18} color="#fff" />}
@@ -396,6 +397,7 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
                 </TouchableOpacity>
               );
             }}
+            ItemSeparatorComponent={() => <View style={styles.itemSeparator} />}
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
                 <Ionicons name="musical-notes-outline" size={64} color="#444" />
@@ -405,6 +407,7 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
               </View>
             }
             contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
           />
         )}
 
@@ -444,20 +447,21 @@ const styles = StyleSheet.create({
   closeButton: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   headerTitle: { fontSize: 18, fontWeight: "bold", color: "#fff" },
   placeholder: { width: 40 },
-  songInfo: { padding: 16, borderBottomWidth: 1, borderBottomColor: "#282828" },
+  songInfo: { paddingHorizontal: 16, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: "#282828" },
   songTitle: { fontSize: 16, fontWeight: "600", color: "#fff", marginBottom: 4 },
   songArtist: { fontSize: 14, color: "#888" },
   favoriteButton: {
     flexDirection: "row",
     alignItems: "center",
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
     borderBottomWidth: 1,
     borderBottomColor: "#282828",
   },
   favoriteIcon: {
     width: 48,
     height: 48,
-    borderRadius: 8,
+    borderRadius: 12,
     backgroundColor: "#1a1a1a",
     alignItems: "center",
     justifyContent: "center",
@@ -470,10 +474,11 @@ const styles = StyleSheet.create({
   searchContainer: {
     flexDirection: "row",
     alignItems: "center",
-    margin: 16,
-    paddingHorizontal: 12,
+    marginHorizontal: 16,
+    marginVertical: 12,
+    paddingHorizontal: 16,
     backgroundColor: "#282828",
-    borderRadius: 8,
+    borderRadius: 12,
     height: 48,
   },
   searchIcon: { marginRight: 8 },
@@ -481,27 +486,27 @@ const styles = StyleSheet.create({
   newPlaylistButton: {
     flexDirection: "row",
     alignItems: "center",
-    padding: 16,
-    marginHorizontal: 16,
-    marginBottom: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    marginBottom: 4,
     borderBottomWidth: 1,
     borderBottomColor: "#282828",
   },
   newPlaylistIcon: {
     width: 48,
     height: 48,
-    borderRadius: 8,
+    borderRadius: 12,
     backgroundColor: "#1a1a1a",
     alignItems: "center",
     justifyContent: "center",
     marginRight: 12,
   },
   newPlaylistText: { flex: 1, fontSize: 16, fontWeight: "500", color: "#fff" },
-  createForm: { padding: 16, borderBottomWidth: 1, borderBottomColor: "#282828" },
+  createForm: { paddingHorizontal: 16, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: "#282828" },
   createInput: {
     backgroundColor: "#282828",
-    borderRadius: 8,
-    padding: 12,
+    borderRadius: 12,
+    padding: 14,
     fontSize: 16,
     color: "#fff",
     marginBottom: 12,
@@ -511,26 +516,47 @@ const styles = StyleSheet.create({
   cancelButtonText: { color: "#fff", fontSize: 14, fontWeight: "500" },
   createButton: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 20, backgroundColor: "#1DB954" },
   createButtonText: { color: "#fff", fontSize: 14, fontWeight: "600" },
-  playlistItem: { flexDirection: "row", alignItems: "center", padding: 16, marginHorizontal: 16, borderRadius: 8 },
-  playlistItemSelected: { backgroundColor: "rgba(29, 185, 84, 0.1)" },
+  playlistItem: { 
+    flexDirection: "row", 
+    alignItems: "center", 
+    paddingHorizontal: 16, 
+    paddingVertical: 16, 
+    borderRadius: 12,
+    marginHorizontal: 16,
+    marginBottom: 8,
+    backgroundColor: "transparent",
+    borderWidth: 1,
+    borderColor: "transparent",
+  },
+  playlistItemSelected: { 
+    backgroundColor: "rgba(29, 185, 84, 0.15)",
+    borderColor: "rgba(29, 185, 84, 0.3)",
+  },
+  itemSeparator: {
+    height: 0,
+  },
   checkbox: {
     width: 24,
     height: 24,
-    borderRadius: 4,
+    borderRadius: 6,
     borderWidth: 2,
-    borderColor: "#888",
+    borderColor: "#666",
     marginRight: 12,
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: "transparent",
   },
-  checkboxSelected: { backgroundColor: "#1DB954", borderColor: "#1DB954" },
+  checkboxSelected: { 
+    backgroundColor: "#1DB954", 
+    borderColor: "#1DB954",
+  },
   playlistInfo: { flex: 1 },
   playlistName: { fontSize: 16, fontWeight: "500", color: "#fff", marginBottom: 4 },
   playlistCount: { fontSize: 14, color: "#888" },
   loadingContainer: { flex: 1, alignItems: "center", justifyContent: "center" },
   emptyContainer: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 60 },
   emptyText: { fontSize: 16, color: "#888", marginTop: 16 },
-  listContent: { flexGrow: 1, paddingBottom: 100 },
+  listContent: { flexGrow: 1, paddingBottom: 100, paddingTop: 8 },
   bottomBar: {
     position: "absolute",
     bottom: 0,
