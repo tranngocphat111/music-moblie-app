@@ -5,6 +5,7 @@ export default function AccountLayout() {
     <Stack
       screenOptions={{
         headerShown: false,
+        animation: "none", // No slide animation
       }}
     >
       <Stack.Screen name="index" />

@@ -1,6 +1,16 @@
-import React, { useState } from "react";
-import { View, StyleSheet, Alert } from "react-native";
-import { useRouter } from "expo-router";
+import React, { useState, useEffect, useRef } from "react";
+import {
+  View,
+  StyleSheet,
+  Alert,
+  Animated,
+  Dimensions,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
+  Text,
+} from "react-native";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { forgotPassword, resetPassword } from "@/services/authService";
@@ -10,22 +20,89 @@ import ForgotPasswordHeader from "../../components/auth/ForgotPasswordHeader";
 import EmailStep from "../../components/auth/EmailStep";
 import ResetStep from "../../components/auth/ResetStep";
 
+const { width, height } = Dimensions.get("window");
+
 export default function ForgotPasswordScreen() {
   const router = useRouter();
+  const { token } = useLocalSearchParams<{ token?: string }>();
+
   // 'email' | 'reset'
   const [step, setStep] = useState<"email" | "reset">("email");
   const [resetToken, setResetToken] = useState<string>("");
   const [isLoading, setIsLoading] = useState(false);
 
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useRef(new Animated.Value(50)).current;
+  const scaleAnim = useRef(new Animated.Value(0.9)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 800,
+        useNativeDriver: true,
+      }),
+      Animated.timing(slideAnim, {
+        toValue: 0,
+        duration: 800,
+        useNativeDriver: true,
+      }),
+      Animated.spring(scaleAnim, {
+        toValue: 1,
+        friction: 8,
+        tension: 40,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, []);
+
+  // Check if there's a token in URL (from email link)
+  useEffect(() => {
+    console.log("🔍 [FORGOT-PASSWORD] Checking for token...");
+    console.log("📦 [FORGOT-PASSWORD] Token param:", token);
+    console.log("📦 [FORGOT-PASSWORD] Token type:", typeof token);
+
+    if (token && typeof token === "string") {
+      console.log("✅ [FORGOT-PASSWORD] Token found, setting up reset step");
+      console.log(
+        "🔑 [FORGOT-PASSWORD] Token value:",
+        token.substring(0, 30) + "..."
+      );
+      setResetToken(token);
+      setStep("reset");
+    } else {
+      console.log("ℹ️ [FORGOT-PASSWORD] No token found, staying on email step");
+    }
+  }, [token]);
+
   // Gửi link reset
   const handleSendLink = async (email: string) => {
+    const startTime = Date.now();
+    console.log("\n📧 [FRONTEND] Forgot Password - Starting request");
+    console.log(`📝 [FRONTEND] Email input: ${email}`);
+    console.log(`⏰ [FRONTEND] Timestamp: ${new Date().toISOString()}`);
+
     try {
       setIsLoading(true);
-      console.log("🔍 Email được gửi đến API:", email);
+      console.log(`� [FRONTEND] Calling forgotPassword API...`);
+
       const response = await forgotPassword(email);
-      console.log("✅ Response từ API:", response);
+
+      const responseTime = Date.now() - startTime;
+      console.log(`✅ [FRONTEND] Response received (${responseTime}ms)`);
+      console.log(
+        "📦 [FRONTEND] Response data:",
+        JSON.stringify(response, null, 2)
+      );
 
       if (response.resetToken) {
+        console.log(`🔑 [FRONTEND] Token received (Development mode)`);
+        console.log(
+          `🎯 [FRONTEND] Token preview: ${response.resetToken.substring(
+            0,
+            20
+          )}...`
+        );
         setResetToken(response.resetToken);
         Alert.alert(
           "Thành công",
@@ -33,6 +110,7 @@ export default function ForgotPasswordScreen() {
           [{ text: "Tiếp tục", onPress: () => setStep("reset") }]
         );
       } else {
+        console.log(`📨 [FRONTEND] Email sent (Production mode)`);
         Alert.alert(
           "Đã gửi email",
           response.message ||
@@ -40,9 +118,17 @@ export default function ForgotPasswordScreen() {
         );
       }
     } catch (error: any) {
-      console.error("Forgot password error:", error);
+      const errorTime = Date.now() - startTime;
+      console.error(`❌ [FRONTEND] Forgot password error (${errorTime}ms)`);
+      console.error("❌ [FRONTEND] Error details:", {
+        message: error.message,
+        response: error.response?.data,
+        status: error.response?.status,
+      });
       Alert.alert("Lỗi", error.message || "Không thể gửi email reset");
     } finally {
+      const totalTime = Date.now() - startTime;
+      console.log(`⏱️ [FRONTEND] Total time: ${totalTime}ms`);
       setIsLoading(false);
     }
   };
@@ -69,38 +155,193 @@ export default function ForgotPasswordScreen() {
   };
 
   return (
-    <LinearGradient
-      colors={["#1DB954", "#0d5c2f", "#0a3d1f", "#121212"]}
-      locations={[0, 0.3, 0.6, 1]}
-      style={styles.gradient}
-    >
-      <SafeAreaView style={styles.container}>
-        <View style={styles.content}>
-          <ForgotPasswordHeader onBackPress={() => router.back()} />
+    <View style={styles.container}>
+      {/* Animated Background - Darker colors to match app theme */}
+      <LinearGradient
+        colors={["#0a0a0a", "#1a1a2e", "#16213e"]}
+        style={styles.background}
+      >
+        {/* Floating circles for decoration */}
+        <View style={[styles.circle, styles.circle1]} />
+        <View style={[styles.circle, styles.circle2]} />
+        <View style={[styles.circle, styles.circle3]} />
+      </LinearGradient>
 
-          {step === "email" && (
-            <EmailStep onSubmit={handleSendLink} isLoading={isLoading} />
-          )}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={styles.flex}
+      >
+        <SafeAreaView style={styles.safeArea}>
+          <ScrollView
+            contentContainerStyle={styles.scrollContent}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <Animated.View
+              style={[
+                styles.content,
+                {
+                  opacity: fadeAnim,
+                  transform: [{ translateY: slideAnim }, { scale: scaleAnim }],
+                },
+              ]}
+            >
+              {/* Header with logo/title */}
+              <View style={styles.header}>
+                <View style={styles.logoContainer}>
+                  <LinearGradient
+                    colors={["#1DB954", "#1ed760"]}
+                    style={styles.logoGradient}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                  >
+                    <Text style={styles.logoIcon}>🔒</Text>
+                  </LinearGradient>
+                </View>
+                <Text style={styles.welcomeText}>
+                  {step === "email" ? "Forgot Password?" : "Reset Password"}
+                </Text>
+                <Text style={styles.subtitle}>
+                  {step === "email"
+                    ? "Enter your email to reset password"
+                    : "Enter your new password"}
+                </Text>
+              </View>
 
-          {step === "reset" && (
-            <ResetStep onSubmit={handleChangePassword} isLoading={isLoading} />
-          )}
-        </View>
-      </SafeAreaView>
-    </LinearGradient>
+              {/* Glass Card Container */}
+              <View style={styles.cardContainer}>
+                <View style={styles.glassCard}>
+                  <View style={styles.cardInner}>
+                    {step === "email" && (
+                      <EmailStep
+                        onSubmit={handleSendLink}
+                        isLoading={isLoading}
+                      />
+                    )}
+
+                    {step === "reset" && (
+                      <ResetStep
+                        onSubmit={handleChangePassword}
+                        isLoading={isLoading}
+                      />
+                    )}
+                  </View>
+                </View>
+              </View>
+            </Animated.View>
+          </ScrollView>
+        </SafeAreaView>
+      </KeyboardAvoidingView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  gradient: {
-    flex: 1,
-  },
   container: {
     flex: 1,
+    backgroundColor: "#0f0c29",
+  },
+  background: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    height: height,
+  },
+  circle: {
+    position: "absolute",
+    borderRadius: 1000,
+    opacity: 0.1,
+  },
+  circle1: {
+    width: 400,
+    height: 400,
+    backgroundColor: "#1DB954",
+    top: -100,
+    right: -100,
+  },
+  circle2: {
+    width: 300,
+    height: 300,
+    backgroundColor: "#1ed760",
+    bottom: -50,
+    left: -80,
+  },
+  circle3: {
+    width: 200,
+    height: 200,
+    backgroundColor: "#535fd7",
+    top: height * 0.4,
+    right: -50,
+  },
+  flex: {
+    flex: 1,
+  },
+  safeArea: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingHorizontal: 24,
+    paddingVertical: 40,
   },
   content: {
     flex: 1,
-    // justifyContent: "center", // Header đã xử lý padding
-    paddingHorizontal: 30,
+    justifyContent: "center",
+  },
+  header: {
+    alignItems: "center",
+    marginBottom: 40,
+  },
+  logoContainer: {
+    marginBottom: 20,
+  },
+  logoGradient: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#1DB954",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.5,
+    shadowRadius: 16,
+    elevation: 10,
+  },
+  logoIcon: {
+    fontSize: 40,
+    color: "#fff",
+  },
+  welcomeText: {
+    fontSize: 28,
+    fontWeight: "800",
+    color: "#fff",
+    marginBottom: 8,
+    letterSpacing: 0.5,
+    textAlign: "center",
+  },
+  subtitle: {
+    fontSize: 15,
+    color: "rgba(255, 255, 255, 0.6)",
+    fontWeight: "400",
+    textAlign: "center",
+  },
+  cardContainer: {
+    marginBottom: 30,
+  },
+  glassCard: {
+    borderRadius: 24,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.1)",
+    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.3,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  cardInner: {
+    padding: 24,
   },
 });

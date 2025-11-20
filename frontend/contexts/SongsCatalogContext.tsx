@@ -31,7 +31,6 @@ export const SongsCatalogProvider: React.FC<{ children: React.ReactNode }> = ({ 
     const fetchSongsCatalog = async () => {
       try {
         setIsLoading(true);
-        console.log("📚 Fetching songs catalog (ONE TIME ONLY)...");
         
         const response = await fetch(`${API_URL}/songs`);
         if (!response.ok) {
@@ -40,8 +39,6 @@ export const SongsCatalogProvider: React.FC<{ children: React.ReactNode }> = ({ 
         
         const data: Song[] = await response.json();
         if (!isMounted) return;
-
-        console.log("✅ Songs catalog loaded:", data.length, "songs");
 
         // Create map for quick lookup
         const map: Record<string, Song> = {};
@@ -53,9 +50,7 @@ export const SongsCatalogProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
         setSongs(data);
         setSongsMap(map);
-        console.log("✅ Songs map created with", Object.keys(map).length, "entries");
       } catch (err) {
-        console.error("❌ Error loading songs catalog:", err);
         setError(err instanceof Error ? err.message : "Unknown error");
       } finally {
         setIsLoading(false);

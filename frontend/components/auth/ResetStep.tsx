@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import {
   View,
   Text,
@@ -6,8 +6,10 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  Animated,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 
 type ResetStepProps = {
   onSubmit: (password: string) => void | Promise<void>;
@@ -24,8 +26,41 @@ export default function ResetStep({
   const [secureTextConfirm, setSecureTextConfirm] = useState(true);
   const [passwordError, setPasswordError] = useState("");
   const [confirmError, setConfirmError] = useState("");
+  const [passwordFocused, setPasswordFocused] = useState(false);
+  const [confirmFocused, setConfirmFocused] = useState(false);
+
+  const passwordScaleAnim = useRef(new Animated.Value(1)).current;
+  const confirmScaleAnim = useRef(new Animated.Value(1)).current;
+  const buttonScaleAnim = useRef(new Animated.Value(1)).current;
+
+  const handleInputFocus = (
+    setFocused: (focused: boolean) => void,
+    scaleAnim: Animated.Value,
+    focused: boolean
+  ) => {
+    setFocused(focused);
+    Animated.spring(scaleAnim, {
+      toValue: focused ? 1.02 : 1,
+      friction: 3,
+      useNativeDriver: true,
+    }).start();
+  };
 
   const handleChangePassword = () => {
+    // Button press animation
+    Animated.sequence([
+      Animated.timing(buttonScaleAnim, {
+        toValue: 0.95,
+        duration: 100,
+        useNativeDriver: true,
+      }),
+      Animated.timing(buttonScaleAnim, {
+        toValue: 1,
+        duration: 100,
+        useNativeDriver: true,
+      }),
+    ]).start();
+
     // Reset errors
     setPasswordError("");
     setConfirmError("");
@@ -56,72 +91,119 @@ export default function ResetStep({
   return (
     <View style={styles.form}>
       {/* Password Input */}
-      <View style={[styles.inputContainer, passwordError && styles.inputError]}>
-        <Feather name="lock" size={20} color="#333" style={styles.inputIcon} />
-        <TextInput
-          style={styles.input}
-          placeholder="Password"
-          placeholderTextColor="#666"
-          secureTextEntry={secureText}
-          value={password}
-          onChangeText={(text) => {
-            setPassword(text);
-            setPasswordError("");
-          }}
-          editable={!isLoading}
-        />
-        <TouchableOpacity onPress={() => setSecureText(!secureText)}>
-          <Feather
-            name={secureText ? "eye-off" : "eye"}
-            size={20}
-            color="#333"
+      <View style={styles.inputWrapper}>
+        <Animated.View
+          style={[
+            styles.inputContainer,
+            passwordFocused && styles.inputContainerFocused,
+            passwordError && styles.inputError,
+            { transform: [{ scale: passwordScaleAnim }] },
+          ]}
+        >
+          <View style={styles.iconContainer}>
+            <Feather name="lock" size={20} color="#1DB954" />
+          </View>
+          <TextInput
+            style={styles.input}
+            placeholder="Mật khẩu mới"
+            placeholderTextColor="rgba(255, 255, 255, 0.4)"
+            secureTextEntry={secureText}
+            value={password}
+            onChangeText={(text) => {
+              setPassword(text);
+              setPasswordError("");
+            }}
+            onFocus={() =>
+              handleInputFocus(setPasswordFocused, passwordScaleAnim, true)
+            }
+            onBlur={() =>
+              handleInputFocus(setPasswordFocused, passwordScaleAnim, false)
+            }
+            editable={!isLoading}
           />
-        </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setSecureText(!secureText)}
+            style={styles.eyeIcon}
+          >
+            <Feather
+              name={secureText ? "eye-off" : "eye"}
+              size={20}
+              color="rgba(255, 255, 255, 0.6)"
+            />
+          </TouchableOpacity>
+        </Animated.View>
+        {passwordError ? (
+          <Text style={styles.errorText}>{passwordError}</Text>
+        ) : null}
       </View>
-      {passwordError ? (
-        <Text style={styles.errorText}>{passwordError}</Text>
-      ) : null}
 
       {/* Confirm Password Input */}
-      <View style={[styles.inputContainer, confirmError && styles.inputError]}>
-        <Feather name="lock" size={20} color="#333" style={styles.inputIcon} />
-        <TextInput
-          style={styles.input}
-          placeholder="Confirm Password"
-          placeholderTextColor="#666"
-          secureTextEntry={secureTextConfirm}
-          value={confirmPassword}
-          onChangeText={(text) => {
-            setConfirmPassword(text);
-            setConfirmError("");
-          }}
-          editable={!isLoading}
-        />
-        <TouchableOpacity
-          onPress={() => setSecureTextConfirm(!secureTextConfirm)}
+      <View style={styles.inputWrapper}>
+        <Animated.View
+          style={[
+            styles.inputContainer,
+            confirmFocused && styles.inputContainerFocused,
+            confirmError && styles.inputError,
+            { transform: [{ scale: confirmScaleAnim }] },
+          ]}
         >
-          <Feather
-            name={secureTextConfirm ? "eye-off" : "eye"}
-            size={20}
-            color="#333"
+          <View style={styles.iconContainer}>
+            <Feather name="lock" size={20} color="#1DB954" />
+          </View>
+          <TextInput
+            style={styles.input}
+            placeholder="Xác nhận mật khẩu"
+            placeholderTextColor="rgba(255, 255, 255, 0.4)"
+            secureTextEntry={secureTextConfirm}
+            value={confirmPassword}
+            onChangeText={(text) => {
+              setConfirmPassword(text);
+              setConfirmError("");
+            }}
+            onFocus={() =>
+              handleInputFocus(setConfirmFocused, confirmScaleAnim, true)
+            }
+            onBlur={() =>
+              handleInputFocus(setConfirmFocused, confirmScaleAnim, false)
+            }
+            editable={!isLoading}
           />
-        </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setSecureTextConfirm(!secureTextConfirm)}
+            style={styles.eyeIcon}
+          >
+            <Feather
+              name={secureTextConfirm ? "eye-off" : "eye"}
+              size={20}
+              color="rgba(255, 255, 255, 0.6)"
+            />
+          </TouchableOpacity>
+        </Animated.View>
+        {confirmError ? (
+          <Text style={styles.errorText}>{confirmError}</Text>
+        ) : null}
       </View>
-      {confirmError ? (
-        <Text style={styles.errorText}>{confirmError}</Text>
-      ) : null}
 
-      <TouchableOpacity
-        style={[styles.button, isLoading && styles.buttonDisabled]}
-        onPress={handleChangePassword}
-        disabled={isLoading}
-      >
-        {isLoading ? (
-          <ActivityIndicator color="#000" />
-        ) : (
-          <Text style={styles.buttonText}>CHANGE PASSWORD</Text>
-        )}
-      </TouchableOpacity>
+      <Animated.View style={{ transform: [{ scale: buttonScaleAnim }] }}>
+        <TouchableOpacity
+          onPress={handleChangePassword}
+          disabled={isLoading}
+          activeOpacity={0.9}
+        >
+          <LinearGradient
+            colors={isLoading ? ["#555", "#666"] : ["#1DB954", "#1ed760"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.button}
+          >
+            {isLoading ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.buttonText}>Đổi mật khẩu</Text>
+            )}
+          </LinearGradient>
+        </TouchableOpacity>
+      </Animated.View>
     </View>
   );
 }
@@ -130,55 +212,70 @@ const styles = StyleSheet.create({
   form: {
     width: "100%",
   },
+  inputWrapper: {
+    marginBottom: 8,
+  },
   inputContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#EAEAEA",
-    borderRadius: 8,
-    paddingHorizontal: 15,
-    marginBottom: 15,
-    height: 50,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
-    elevation: 5,
+    backgroundColor: "rgba(255, 255, 255, 0.05)",
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    height: 56,
+    borderWidth: 2,
+    borderColor: "rgba(255, 255, 255, 0.1)",
   },
-  inputIcon: {
-    marginRight: 10,
+  inputContainerFocused: {
+    borderColor: "#1DB954",
+    backgroundColor: "rgba(29, 185, 84, 0.05)",
+  },
+  iconContainer: {
+    width: 40,
+    alignItems: "center",
+    justifyContent: "center",
   },
   input: {
     flex: 1,
     height: "100%",
-    color: "#000",
-    fontSize: 16,
+    color: "#fff",
+    fontSize: 15,
+    fontWeight: "500",
+  },
+  eyeIcon: {
+    width: 40,
+    alignItems: "center",
+    justifyContent: "center",
   },
   inputError: {
     borderColor: "#ff6b6b",
-    borderWidth: 2,
   },
   errorText: {
     color: "#ff6b6b",
-    fontSize: 12,
-    marginTop: -10,
-    marginBottom: 15,
-    marginLeft: 45,
+    fontSize: 13,
+    marginBottom: 16,
+    marginLeft: 4,
     fontWeight: "500",
   },
   button: {
-    backgroundColor: "#CFFC00",
-    paddingVertical: 18,
-    borderRadius: 30,
+    paddingVertical: 16,
+    borderRadius: 16,
     alignItems: "center",
-    marginTop: 10,
+    justifyContent: "center",
+    marginTop: 8,
+    shadowColor: "#1DB954",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 6,
   },
   buttonDisabled: {
-    backgroundColor: "#868686",
-    opacity: 0.7,
+    opacity: 0.5,
+    shadowOpacity: 0,
   },
   buttonText: {
-    color: "#000",
+    color: "#fff",
     fontSize: 16,
-    fontWeight: "bold",
+    fontWeight: "700",
+    letterSpacing: 0.5,
   },
 });

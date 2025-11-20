@@ -12,6 +12,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  Easing,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -22,6 +23,162 @@ import { useAudio } from "@/contexts/AudioContext";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 const HEADER_HEIGHT = SCREEN_HEIGHT * 0.45;
+
+// Animated Song Item Component
+const AlbumSongItem = React.memo(({ song, index, isCurrentSong, onPress }: any) => {
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useRef(new Animated.Value(40)).current;
+  const imageScaleAnim = useRef(new Animated.Value(0.8)).current;
+  const glowAnim = useRef(new Animated.Value(0)).current;
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+
+  // Entrance animations
+  React.useEffect(() => {
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 700,
+        delay: index * 60,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.spring(slideAnim, {
+        toValue: 0,
+        delay: index * 60,
+        tension: 60,
+        friction: 8,
+        useNativeDriver: true,
+      }),
+      Animated.spring(imageScaleAnim, {
+        toValue: 1,
+        delay: index * 60 + 100,
+        tension: 50,
+        friction: 6,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, []);
+
+  // Glow animation for current song
+  React.useEffect(() => {
+    if (isCurrentSong) {
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(glowAnim, {
+            toValue: 1,
+            duration: 1500,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: false,
+          }),
+          Animated.timing(glowAnim, {
+            toValue: 0,
+            duration: 1500,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: false,
+          }),
+        ])
+      ).start();
+    } else {
+      glowAnim.setValue(0);
+    }
+  }, [isCurrentSong]);
+
+  const glowOpacity = glowAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.3, 0.8],
+  });
+
+  const handlePressIn = () => {
+    Animated.spring(scaleAnim, {
+      toValue: 0.96,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    Animated.spring(scaleAnim, {
+      toValue: 1,
+      tension: 100,
+      friction: 5,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  return (
+    <Animated.View
+      style={{
+        opacity: fadeAnim,
+        transform: [
+          { translateY: slideAnim },
+          { scale: scaleAnim },
+        ],
+      }}
+    >
+      {isCurrentSong && (
+        <Animated.View
+          style={[
+            styles.glowEffect,
+            { opacity: glowOpacity },
+          ]}
+        >
+          <LinearGradient
+            colors={['rgba(29, 185, 84, 0.2)', 'transparent']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
+      )}
+      <TouchableOpacity
+        style={[
+          styles.songCard,
+          isCurrentSong && styles.selectedSongCard,
+        ]}
+        onPress={onPress}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+        activeOpacity={0.9}
+      >
+        <Text style={[
+          styles.songNumber,
+          isCurrentSong && styles.currentSongNumber
+        ]}>
+          {String(index + 1).padStart(2, "0")}
+        </Text>
+        <Animated.View
+          style={{
+            transform: [{ scale: imageScaleAnim }],
+            position: "relative",
+          }}
+        >
+          <Image
+            source={{ uri: song.image_url }}
+            style={styles.songCover}
+          />
+          {isCurrentSong && (
+            <View style={styles.playingIndicator}>
+              <Ionicons name="volume-high" size={16} color="#1DB954" />
+            </View>
+          )}
+        </Animated.View>
+        <View style={styles.songInfo}>
+          <Text style={[
+            styles.songTitle,
+            isCurrentSong && styles.currentSongTitle
+          ]} numberOfLines={1}>
+            {song.title}
+          </Text>
+          <Text style={[
+            styles.songMeta,
+            isCurrentSong && styles.currentSongMeta
+          ]} numberOfLines={1}>
+            {song.artist.name}
+          </Text>
+        </View>
+      </TouchableOpacity>
+    </Animated.View>
+  );
+});
 
 const styles = StyleSheet.create({
   safeArea: {
@@ -146,10 +303,27 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.1)",
+    position: "relative",
   },
   selectedSongCard: {
-    backgroundColor: "rgba(29, 185, 84, 0.15)",
-    borderColor: COLORS.accent,
+    backgroundColor: "rgba(29, 185, 84, 0.08)",
+    borderLeftWidth: 4,
+    borderLeftColor: "#1DB954",
+    borderColor: "rgba(29, 185, 84, 0.3)",
+    shadowColor: "#1DB954",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  glowEffect: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: 12,
+    overflow: "hidden",
   },
   songNumber: {
     fontSize: 16,
@@ -157,12 +331,41 @@ const styles = StyleSheet.create({
     color: COLORS.secondaryText,
     width: 24,
     marginRight: 12,
+    textAlign: "center",
+  },
+  currentSongNumber: {
+    color: "#1DB954",
+    fontWeight: "700",
   },
   songCover: {
     width: 56,
     height: 56,
     borderRadius: 8,
     marginRight: 12,
+    backgroundColor: "#282828",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  playingIndicator: {
+    position: "absolute",
+    bottom: -2,
+    right: 4,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: "#121212",
+    justifyContent: "center",
+    alignItems: "center",
+    borderWidth: 2,
+    borderColor: "#1DB954",
+    shadowColor: "#1DB954",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.6,
+    shadowRadius: 6,
+    elevation: 5,
   },
   songInfo: {
     flex: 1,
@@ -174,23 +377,41 @@ const styles = StyleSheet.create({
     color: COLORS.primaryText,
     marginBottom: 4,
   },
+  currentSongTitle: {
+    color: "#FFFFFF",
+    fontWeight: "700",
+  },
   songMeta: {
     fontSize: 13,
     color: COLORS.secondaryText,
   },
-  playButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: COLORS.accent,
-    justifyContent: "center",
-    alignItems: "center",
+  currentSongMeta: {
+    color: "rgba(255, 255, 255, 0.7)",
   },
   loadingContainer: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    paddingTop: 100,
+  },
+  loadingSpinner: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: "rgba(29, 185, 84, 0.1)",
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 20,
+    shadowColor: "#1DB954",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.5,
+    shadowRadius: 12,
+    elevation: 10,
+  },
+  loadingText: {
+    fontSize: 16,
+    color: "#b3b3b3",
+    fontWeight: "600",
+    marginTop: 8,
   },
   errorContainer: {
     flex: 1,
@@ -212,6 +433,7 @@ const AlbumDetailScreen: React.FC = () => {
 
   const scrollY = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
+  const loadingRotation = useRef(new Animated.Value(0)).current;
 
   // Start fade-in animation when component mounts
   React.useEffect(() => {
@@ -223,6 +445,22 @@ const AlbumDetailScreen: React.FC = () => {
       }).start();
     }
   }, [album]);
+
+  // Loading rotation animation
+  React.useEffect(() => {
+    if (loading) {
+      Animated.loop(
+        Animated.timing(loadingRotation, {
+          toValue: 1,
+          duration: 1000,
+          easing: Easing.linear,
+          useNativeDriver: true,
+        })
+      ).start();
+    } else {
+      loadingRotation.setValue(0);
+    }
+  }, [loading]);
 
   // Parallax effect for header image
   const headerTranslateY = scrollY.interpolate({
@@ -243,17 +481,32 @@ const AlbumDetailScreen: React.FC = () => {
     extrapolate: "clamp",
   });
 
+  const spin = loadingRotation.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
+
   if (loading) {
     return (
       <SafeAreaView style={styles.safeArea} edges={["top"]}>
         <Stack.Screen options={{ headerShown: false }} />
         <LinearGradient
-          colors={["#1DB954", "#0d5c2f", "#0a3d1f", "#121212"]}
-          locations={[0, 0.15, 0.25, 0.4]}
+          colors={['#1a1a1a', '#121212', '#0a0a0a']}
           style={styles.gradient}
         >
           <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color={COLORS.accent} />
+            <Animated.View
+              style={{
+                transform: [{ rotate: spin }],
+              }}
+            >
+              <View style={styles.loadingSpinner}>
+                <Ionicons name="disc" size={60} color="#1DB954" />
+              </View>
+            </Animated.View>
+            <Text style={styles.loadingText}>
+              Loading album...
+            </Text>
           </View>
         </LinearGradient>
       </SafeAreaView>
@@ -388,58 +641,19 @@ const AlbumDetailScreen: React.FC = () => {
             </View>
 
             {album.songs.map((song, index) => (
-              <TouchableOpacity
+              <AlbumSongItem
                 key={song.song_id}
-                style={[
-                  styles.songCard,
-                  audio.currentSong?.song_id === song.song_id &&
-                    styles.selectedSongCard,
-                ]}
+                song={song}
+                index={index}
+                isCurrentSong={audio.currentSong?.song_id === song.song_id}
                 onPress={async () => {
                   try {
                     await audio.playSong(song, index, album.songs);
                   } catch (e) {
-                    console.error("Failed to play song from album", e);
+                    // Silent fail
                   }
                 }}
-              >
-                <Text style={styles.songNumber}>
-                  {String(index + 1).padStart(2, "0")}
-                </Text>
-                <Image
-                  source={{ uri: song.image_url }}
-                  style={styles.songCover}
-                />
-                <View style={styles.songInfo}>
-                  <Text style={styles.songTitle} numberOfLines={1}>
-                    {song.title}
-                  </Text>
-                  <Text style={styles.songMeta} numberOfLines={1}>
-                    {song.artist.name}
-                  </Text>
-                </View>
-                <TouchableOpacity
-                  style={styles.playButton}
-                  onPress={async (e) => {
-                    e.stopPropagation();
-                    try {
-                      await audio.playSong(song, index, album.songs);
-                    } catch (e) {
-                      console.error("Failed to play song from album", e);
-                    }
-                  }}
-                >
-                  <Ionicons
-                    name={
-                      audio.currentSong?.song_id === song.song_id
-                        ? "pause"
-                        : "play"
-                    }
-                    size={20}
-                    color={COLORS.background}
-                  />
-                </TouchableOpacity>
-              </TouchableOpacity>
+              />
             ))}
           </View>
         </Animated.ScrollView>

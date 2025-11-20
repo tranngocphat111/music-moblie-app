@@ -53,7 +53,7 @@ const SearchTabs = ({ activeTab, setActiveTab }: SearchTabsProps) => {
           });
         },
         () => {
-          console.log('measureLayout failed');
+          // Silently fail
         }
       );
     }

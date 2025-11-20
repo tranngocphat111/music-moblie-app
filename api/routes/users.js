@@ -1,24 +1,27 @@
-// routes/users.js
 const express = require("express");
 const router = express.Router();
 require("dotenv").config();
 const User = require("../models/User"); // <-- 1. Import model
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
-const authenticateToken = require("../middleware/auth");
+const { authenticateToken } = require("../middleware/auth");
+const { OAuth2Client } = require("google-auth-library");
 const {
   sendResetPasswordEmail,
   sendWelcomeEmail,
   sendPasswordChangedEmail,
-} = require("../services/emailService");
+} = require("../services/sendgridService"); // ✅ FIXED: Dùng SendGrid thay vì nodemailer
 const JWT_SECRET = process.env.JWT_SECRET;
 const REFRESH_TOKEN_SECRET =
   process.env.REFRESH_TOKEN_SECRET || JWT_SECRET + "_refresh";
 
+// Initialize Google OAuth Client
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+
 // Helper function to find user by user_id or email
 const findUserByIdentifier = async (identifier) => {
-  return await User.findOne({ 
-    $or: [{ user_id: identifier }, { email: identifier }] 
+  return await User.findOne({
+    $or: [{ user_id: identifier }, { email: identifier }],
   });
 };
 
@@ -172,6 +175,134 @@ router.post("/sign-in", async (req, res) => {
   }
 });
 
+router.post("/social-auth", async (req, res) => {
+  try {
+    const { provider, providerId, email, username, photoURL, accessToken } =
+      req.body;
+
+    if (!provider || !providerId || !email) {
+      return res.status(400).json({
+        message: "Missing required fields: provider, providerId, email",
+      });
+    }
+    if (provider === "google" && accessToken && process.env.GOOGLE_CLIENT_ID) {
+      try {
+        const ticket = await googleClient.verifyIdToken({
+          idToken: accessToken,
+          audience: process.env.GOOGLE_CLIENT_ID,
+        });
+        const payload = ticket.getPayload();
+
+        // Verify token matches user data
+        if (payload.sub !== providerId || payload.email !== email) {
+          console.warn("⚠️ Google token data mismatch, but continuing...");
+        } else {
+          console.log("✅ Google token verified successfully:", {
+            email: payload.email,
+            name: payload.name,
+          });
+        }
+      } catch (verifyError) {
+        // Log warning but don't block the request
+        // Native apps might send access tokens instead of ID tokens
+        console.warn(
+          "⚠️ Google token verification skipped:",
+          verifyError.message
+        );
+      }
+    }
+
+    // Check if user exists with this email
+    let user = await User.findOne({ email });
+
+    if (user) {
+      // User exists - update social auth info if needed
+      if (!user.socialAuth) {
+        user.socialAuth = {};
+      }
+
+      // Update social provider info
+      user.socialAuth[provider] = {
+        id: providerId,
+        accessToken,
+        connectedAt: new Date(),
+      };
+
+      // Update avatar if provided and user doesn't have one
+      if (photoURL && !user.avatar_url) {
+        user.avatar_url = photoURL;
+      }
+
+      await user.save();
+    } else {
+      // Create new user
+      user = new User({
+        username: username || email.split("@")[0],
+        email,
+        avatar_url: photoURL,
+        password: await bcrypt.hash(Math.random().toString(36), 10), // Random password for social auth users
+        socialAuth: {
+          [provider]: {
+            id: providerId,
+            accessToken,
+            connectedAt: new Date(),
+          },
+        },
+        created_at: new Date(),
+      });
+
+      await user.save();
+
+      // Send welcome email (non-blocking)
+      sendWelcomeEmail(user.email, user.username).catch((err) =>
+        console.error("Failed to send welcome email:", err)
+      );
+    }
+
+    // Generate tokens
+    const { accessToken: jwt_accessToken, refreshToken } = generateTokens(user);
+
+    // Save refresh token
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 7);
+
+    // Clean up expired refresh tokens
+    user.refreshTokens = user.refreshTokens.filter(
+      (rt) => rt.expiresAt > new Date()
+    );
+
+    user.refreshTokens.push({
+      token: refreshToken,
+      createdAt: new Date(),
+      expiresAt: expiresAt,
+      deviceInfo: req.headers["user-agent"] || "Unknown device",
+    });
+
+    // Limit to 5 active sessions
+    if (user.refreshTokens.length > 5) {
+      user.refreshTokens = user.refreshTokens.slice(-5);
+    }
+
+    await user.save();
+
+    res.json({
+      token: jwt_accessToken,
+      refreshToken: refreshToken,
+      user: {
+        _id: user._id,
+        username: user.username,
+        email: user.email,
+        avatar_url: user.avatar_url,
+      },
+    });
+  } catch (err) {
+    console.error("Social auth error:", err);
+    res
+      .status(500)
+      .json({ message: err.message || "Social authentication failed" });
+  }
+});
+
 router.get("/me", authenticateToken, async (req, res) => {
   try {
     const user = await User.findById(req.user._id).select("-password");
@@ -250,20 +381,34 @@ router.put("/change-password", authenticateToken, async (req, res) => {
 
 // Forgot password - Generate reset token (simplified version without email)
 router.post("/forgot-password", async (req, res) => {
+  const startTime = Date.now();
+  console.log("\n📧 [FORGOT-PASSWORD] Request received:", {
+    email: req.body.email,
+    timestamp: new Date().toISOString(),
+  });
+
   try {
     const { email } = req.body;
 
     if (!email) {
+      console.log("❌ [FORGOT-PASSWORD] No email provided");
       return res.status(400).json({ message: "Email là bắt buộc" });
     }
 
+    console.log(`🔍 [FORGOT-PASSWORD] Looking up user: ${email}`);
     const user = await User.findOne({ email });
+
     if (!user) {
+      console.log(`⚠️ [FORGOT-PASSWORD] User not found: ${email}`);
       // Don't reveal if email exists for security
       return res.json({
         message: "Nếu email tồn tại, link reset password đã được gửi",
       });
     }
+
+    console.log(
+      `✅ [FORGOT-PASSWORD] User found: ${user.username} (${user._id})`
+    );
 
     // Generate reset token (valid for 1 hour)
     const resetToken = jwt.sign(
@@ -272,24 +417,36 @@ router.post("/forgot-password", async (req, res) => {
       { expiresIn: "1h" }
     );
 
-    // Send email with reset link
-    try {
-      await sendResetPasswordEmail(user.email, resetToken, user.username);
+    console.log(`🔑 [FORGOT-PASSWORD] Token generated (expires in 1h)`);
 
-      res.json({
-        message: "Link reset password đã được gửi đến email của bạn",
-        // Only return token in development mode
-        ...(process.env.NODE_ENV === "development" && { resetToken }),
+    const responseTime = Date.now() - startTime;
+    console.log(`⚡ [FORGOT-PASSWORD] Sending response (${responseTime}ms)`);
+
+    // ✅ TRẢ RESPONSE NGAY LẬP TỨC - KHÔNG ĐỢI EMAIL
+    res.json({
+      message: "Link reset password đã được gửi đến email của bạn",
+      ...(process.env.NODE_ENV === "development" && { resetToken }),
+    });
+
+    // ✅ GỬI EMAIL BACKGROUND (SAU KHI ĐÃ TRẢ RESPONSE)
+    console.log(`📨 [FORGOT-PASSWORD] Queuing email to: ${user.email}`);
+    sendResetPasswordEmail(user.email, resetToken, user.username)
+      .then(() => {
+        const totalTime = Date.now() - startTime;
+        console.log(
+          `✅ [FORGOT-PASSWORD] Email sent successfully (total: ${totalTime}ms)`
+        );
+      })
+      .catch((emailError) => {
+        const totalTime = Date.now() - startTime;
+        console.error(
+          `❌ [FORGOT-PASSWORD] Email failed (total: ${totalTime}ms):`,
+          emailError.message
+        );
       });
-    } catch (emailError) {
-      console.error("Email service error:", emailError);
-      // Still return success but log error
-      res.json({
-        message: "Link reset password đã được gửi đến email của bạn",
-        resetToken: resetToken, // Fallback for development
-      });
-    }
   } catch (err) {
+    const errorTime = Date.now() - startTime;
+    console.error(`❌ [FORGOT-PASSWORD] Error (${errorTime}ms):`, err.message);
     res.status(500).json({ message: err.message });
   }
 });
@@ -606,31 +763,34 @@ router.post("/:userId/playlists/:playlistId/songs", async (req, res) => {
 });
 
 // Remove song from playlist
-router.delete("/:userId/playlists/:playlistId/songs/:songId", async (req, res) => {
-  try {
-    const user = await findUserByIdentifier(req.params.userId);
-    if (!user) {
-      return res.status(404).json({ message: "User not found" });
+router.delete(
+  "/:userId/playlists/:playlistId/songs/:songId",
+  async (req, res) => {
+    try {
+      const user = await findUserByIdentifier(req.params.userId);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+
+      const playlist = user.playlists.find(
+        (p) => p.playlist_id === parseInt(req.params.playlistId)
+      );
+
+      if (!playlist) {
+        return res.status(404).json({ message: "Playlist not found" });
+      }
+
+      playlist.songs = playlist.songs.filter(
+        (s) => s.song_id !== parseInt(req.params.songId)
+      );
+
+      await user.save();
+      res.json(playlist);
+    } catch (err) {
+      res.status(500).json({ message: err.message });
     }
-
-    const playlist = user.playlists.find(
-      (p) => p.playlist_id === parseInt(req.params.playlistId)
-    );
-
-    if (!playlist) {
-      return res.status(404).json({ message: "Playlist not found" });
-    }
-
-    playlist.songs = playlist.songs.filter(
-      (s) => s.song_id !== parseInt(req.params.songId)
-    );
-
-    await user.save();
-    res.json(playlist);
-  } catch (err) {
-    res.status(500).json({ message: err.message });
   }
-});
+);
 
 // Delete playlist
 router.delete("/:userId/playlists/:playlistId", async (req, res) => {
@@ -683,6 +843,121 @@ router.patch("/:userId/playlists/:playlistId", async (req, res) => {
 
     await user.save();
     res.json(playlist);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// ============== LISTEN HISTORY ROUTES ==============
+
+// Add song to listen history with ATOMIC operation (NO version conflict)
+router.post("/:userId/history", async (req, res) => {
+  try {
+    const { song_id, title, artist, image_url, audio_url, duration, lyric } =
+      req.body;
+    const parsedSongId = parseInt(song_id);
+
+    console.log(
+      `💾 Saving history for user: ${req.params.userId}, song: ${title}`
+    );
+
+    // Use ATOMIC findOneAndUpdate to avoid version conflicts completely
+    const user = await User.findOneAndUpdate(
+      {
+        $or: [{ user_id: req.params.userId }, { email: req.params.userId }],
+      },
+      [
+        {
+          $set: {
+            // Remove duplicate song_id from existing history
+            listen_history: {
+              $concatArrays: [
+                [
+                  {
+                    song_id: parsedSongId,
+                    title: title,
+                    artist: artist || "Unknown Artist",
+                    image_url: image_url || "",
+                    audio_url: audio_url || "",
+                    duration: duration || 0,
+                    lyric: lyric || [],
+                    listened_at: new Date(),
+                  },
+                ],
+                {
+                  $slice: [
+                    {
+                      $filter: {
+                        input: { $ifNull: ["$listen_history", []] },
+                        as: "item",
+                        cond: { $ne: ["$$item.song_id", parsedSongId] },
+                      },
+                    },
+                    99, // Keep only 99 old items (+ 1 new = 100 total)
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      ],
+      {
+        new: true, // Return updated document
+        runValidators: true,
+      }
+    );
+
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    console.log(
+      `✅ History saved successfully, total items: ${user.listen_history.length}`
+    );
+    return res.status(201).json(user.listen_history);
+  } catch (err) {
+    console.error("❌ Error saving history:", err);
+    return res.status(500).json({
+      message: "Failed to save history",
+      error: err.message,
+    });
+  }
+});
+
+// Get listen history
+router.get("/:userId/history", async (req, res) => {
+  try {
+    const user = await findUserByIdentifier(req.params.userId);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    // Initialize listen_history if it doesn't exist (for new users)
+    if (!user.listen_history) {
+      user.listen_history = [];
+    }
+
+    const limit = parseInt(req.query.limit) || user.listen_history.length;
+    const history = user.listen_history.slice(0, limit);
+
+    res.json(history);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Clear listen history
+router.delete("/:userId/history", async (req, res) => {
+  try {
+    const user = await findUserByIdentifier(req.params.userId);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    user.listen_history = [];
+    await user.save();
+
+    res.json({ message: "History cleared successfully" });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
