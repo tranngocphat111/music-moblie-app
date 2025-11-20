@@ -21,7 +21,7 @@ export default function SettingsScreen() {
   const router = useRouter();
 
   const handleEditProfile = () => {
-    Alert.alert("Edit Profile", "Coming soon! 🎉");
+    router.push("/(account)/edit-profile");
   };
 
   const handleShareProfile = () => {

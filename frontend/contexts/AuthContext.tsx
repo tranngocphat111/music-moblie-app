@@ -9,6 +9,7 @@ interface User {
   username: string;
   email: string;
   avatar_url?: string;
+  token?: string; // Added for API authorization
 }
 
 interface AuthError {
@@ -88,7 +89,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (savedToken && savedUser) {
         setToken(savedToken);
         setRefreshToken(savedRefreshToken);
-        setUser(JSON.parse(savedUser));
+        const userData = JSON.parse(savedUser);
+        setUser({ ...userData, token: savedToken });
       }
     } catch (error) {
       console.error("Error checking auth:", error);
@@ -178,7 +180,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       setToken(data.token);
-      setUser(data.user);
+      setUser({ ...data.user, token: data.token });
     } catch (error: any) {
       const authError: AuthError = {
         message: error.message || "Đăng nhập thất bại",
@@ -341,10 +343,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       setToken(data.token);
-      setUser(data.user);
+      setUser({ ...data.user, token: data.token });
     } catch (error: any) {
       const authError: AuthError = {
-        message: error.message || "Đăng nhập thất bại",
+        message: error.message || "Xác thực thất bại",
         code: error.code,
       };
       setError(authError);

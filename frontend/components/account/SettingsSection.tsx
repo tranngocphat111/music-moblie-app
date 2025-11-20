@@ -81,7 +81,11 @@ export default function SettingsSection() {
   const [offline, setOffline] = React.useState(false);
 
   const handleSetting = (title: string) => {
-    Alert.alert(title, "Coming soon! 🚀");
+    if (title === "Change Password") {
+      router.push("/(account)/change-password");
+    } else {
+      Alert.alert(title, "Coming soon! 🚀");
+    }
   };
 
   const handleLogout = () => {
