@@ -12,7 +12,37 @@ const groq = new Groq({
 
 // --- CÁC HÀM HỖ TRỢ (HELPER FUNCTIONS) ---
 
-// 1. Tìm bài hát (Title, Artist, Album, Lyric)
+// 1. Tìm bài hát chính xác (ưu tiên exact match)
+async function searchExactSong(query) {
+  try {
+    const lowerQuery = query.toLowerCase().trim();
+    // Tìm exact match trước
+    let exactMatch = await Song.findOne({
+      title: { $regex: `^${query}$`, $options: "i" }
+    });
+    if (exactMatch) return [exactMatch];
+    
+    // Nếu không có exact match, tìm bài có title chứa query (không case sensitive)
+    let containsMatch = await Song.find({
+      title: { $regex: query, $options: "i" }
+    }).limit(5);
+    
+    // Sắp xếp theo độ khớp: bài nào có title bắt đầu bằng query sẽ ưu tiên hơn
+    containsMatch.sort((a, b) => {
+      const aTitle = a.title.toLowerCase();
+      const bTitle = b.title.toLowerCase();
+      const aStarts = aTitle.startsWith(lowerQuery);
+      const bStarts = bTitle.startsWith(lowerQuery);
+      if (aStarts && !bStarts) return -1;
+      if (!aStarts && bStarts) return 1;
+      return aTitle.localeCompare(bTitle);
+    });
+    
+    return containsMatch.slice(0, 1); // Chỉ trả về 1 bài
+  } catch (e) { return []; }
+}
+
+// 2. Tìm bài hát (Title, Artist, Album, Lyric) - tìm nhiều kết quả
 async function searchSongs(query) {
   try {
     return await Song.find({
@@ -27,7 +57,7 @@ async function searchSongs(query) {
   } catch (e) { return []; }
 }
 
-// 2. Tìm nghệ sĩ
+// 3. Tìm nghệ sĩ
 async function searchArtists(query) {
   try {
     return await Artist.find({
@@ -39,7 +69,7 @@ async function searchArtists(query) {
   } catch (e) { return []; }
 }
 
-// 3. Tìm Album (Logic cải tiến)
+// 4. Tìm Album (Logic cải tiến)
 async function searchAlbums(query) {
   try {
     // Tìm các Artist có tên khớp query HOẶC có album tên khớp query
@@ -75,7 +105,7 @@ async function searchAlbums(query) {
   } catch (e) { return []; }
 }
 
-// 4. Tìm theo Cảm xúc/Mood (Lyric, Description, Bio)
+// 5. Tìm theo Cảm xúc/Mood (Lyric, Description, Bio)
 async function searchSongsByMood(userMessage) {
   try {
     const lowerMsg = userMessage.toLowerCase();
@@ -111,14 +141,14 @@ async function searchSongsByMood(userMessage) {
   } catch (e) { return []; }
 }
 
-// 5. Hàm Lấy bài hát theo Artist ID (chính xác)
+// 6. Hàm Lấy bài hát theo Artist ID (chính xác)
 async function getSongsByArtistId(artistId) {
   try {
     return await Song.find({ "artist.artist_id": artistId }).limit(20);
   } catch (e) { return []; }
 }
 
-// 6. Hàm Lấy Random (Dùng cho "Hot", "Mới", "Gợi ý")
+// 7. Hàm Lấy Random (Dùng cho "Hot", "Mới", "Gợi ý")
 async function getRandomData(model, count = 5) {
     try {
         return await model.aggregate([{ $sample: { size: count } }]);
@@ -174,8 +204,12 @@ router.post("/", async (req, res) => {
     }
     // CASE 4: Tìm kiếm thông thường (Mood hoặc Keyword cụ thể)
     else if (!isGreeting) {
-        // 4.1 Trích xuất từ khóa từ message (loại bỏ các từ như "ca sĩ", "nghệ sĩ", "album", "bài hát")
+        // 4.1 Trích xuất từ khóa từ message (loại bỏ các từ như "ca sĩ", "nghệ sĩ", "album", "bài hát", "phát", "mở", "chơi")
         let searchQuery = message;
+        if (isPlayRequest) {
+            // Loại bỏ các từ như "phát", "mở", "bật", "play", "nghe", "chơi" để lấy tên bài hát
+            searchQuery = message.replace(/(phát|mở|bật|play|nghe|chơi|phat|mo|bat)\s*/gi, "").trim();
+        }
         if (isArtistRequest) {
             // Loại bỏ các từ như "ca sĩ", "nghệ sĩ", "artist", "singer" để lấy tên thật
             searchQuery = message.replace(/(ca sĩ|nghệ sĩ|artist|singer|ca si|nghe si)\s*/gi, "").trim();
@@ -192,11 +226,45 @@ router.post("/", async (req, res) => {
         // 4.2 Tìm theo keyword (chỉ tìm nếu có searchQuery)
         let s = [], a = [], al = [];
         if (searchQuery) {
-            [s, a, al] = await Promise.all([
-                searchSongs(searchQuery),
-                searchArtists(searchQuery),
-                searchAlbums(searchQuery)
-            ]);
+            // Nếu là play request, tìm chính xác 1 bài hát (chỉ tìm theo title)
+            if (isPlayRequest) {
+                s = await searchExactSong(searchQuery);
+                // Nếu không tìm thấy, không tìm thêm (giữ nguyên mảng rỗng)
+            } else {
+                // Tìm thông thường (nhiều kết quả)
+                [s, a, al] = await Promise.all([
+                    searchSongs(searchQuery),
+                    searchArtists(searchQuery),
+                    searchAlbums(searchQuery)
+                ]);
+                
+                // Nếu không phải tìm ca sĩ/album và tìm thấy bài hát, chỉ trả về 1 bài khớp nhất
+                if (!isArtistRequest && !isAlbumRequest && s.length > 0) {
+                    // Ưu tiên bài có title khớp nhất
+                    const lowerQuery = searchQuery.toLowerCase().trim();
+                    s.sort((a, b) => {
+                        const aTitle = a.title.toLowerCase();
+                        const bTitle = b.title.toLowerCase();
+                        // Exact match
+                        if (aTitle === lowerQuery && bTitle !== lowerQuery) return -1;
+                        if (aTitle !== lowerQuery && bTitle === lowerQuery) return 1;
+                        // Starts with
+                        const aStarts = aTitle.startsWith(lowerQuery);
+                        const bStarts = bTitle.startsWith(lowerQuery);
+                        if (aStarts && !bStarts) return -1;
+                        if (!aStarts && bStarts) return 1;
+                        // Contains
+                        const aContains = aTitle.includes(lowerQuery);
+                        const bContains = bTitle.includes(lowerQuery);
+                        if (aContains && !bContains) return -1;
+                        if (!aContains && bContains) return 1;
+                        // Same priority, sort alphabetically
+                        return aTitle.localeCompare(bTitle);
+                    });
+                    // Chỉ lấy 1 bài đầu tiên (khớp nhất)
+                    s = s.slice(0, 1);
+                }
+            }
         }
         songs = s; artists = a; albums = al;
 
