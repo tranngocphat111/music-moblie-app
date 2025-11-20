@@ -185,379 +185,90 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ error: "Message is required" });
     }
 
-    // Analyze user intent and search database
-    let songs = [];
-    let artists = [];
-    let albums = [];
-    let searchPerformed = false;
-    let songCount = null; // For "Nghệ sĩ Y có bao nhiêu bài?" queries
-
-    const lowerMessage = message.toLowerCase();
-
-    // Detect greeting/chitchat (don't search for these)
-    const isGreeting = /^(xin chào|chào|hello|hi|hey|how are you|bạn là ai|bạn tên gì)/i.test(message.trim());
+    // Đơn giản hóa tối đa: Chỉ tìm kiếm dữ liệu, để AI tự phân tích và xử lý mọi thứ
+    const isGreeting = /^(xin chào|chào|hello|hi|hey|how are you)/i.test(message.trim());
     
-    // Detect if user is asking "X là ai" or "X là gì" (asking about artist/person)
-    const isWhoQuery = /(.+)\s+(là ai|là gì|who is|what is)/i.test(message);
+    // Tìm kiếm tất cả dữ liệu có thể liên quan (songs, artists, albums, và tất cả dữ liệu hệ thống)
+    const [songs, artists, albums, allSongs, allArtists] = await Promise.all([
+      isGreeting ? [] : searchSongs(message),
+      isGreeting ? [] : searchArtists(message),
+      isGreeting ? [] : searchAlbums(message),
+      getAllSongs(),
+      getAllArtists(),
+    ]);
     
-    // Detect if user is specifically asking for albums
-    const isAlbumQuery = /album|album mới|new album/i.test(message);
+    // Nếu có từ khóa cảm xúc, tìm thêm theo mood và merge vào songs
+    const moodKeywords = ["vui", "buồn", "workout", "tập", "ballad", "rock", "pop", "sad", "happy", "energetic"];
+    const hasMoodKeyword = moodKeywords.some(mood => message.toLowerCase().includes(mood)) || 
+      /(tôi|em|mình).*(buồn|vui|sad|happy)/i.test(message);
     
-    // Detect if user is specifically asking for artists
-    const isArtistQuery = /(ca sĩ|nghệ sĩ|artist|singer).*(hot|nổi tiếng|trending|popular)|hot.*(ca sĩ|nghệ sĩ|artist)/i.test(message);
-    
-    // Detect "Phát bài X" queries
-    const isPlayQuery = /(phát|play|cho.*nghe|muốn nghe)\s+(bài|bài hát|song)/i.test(message);
-    
-    // Detect "Nghệ sĩ Y có bao nhiêu bài?" queries
-    const isCountQuery = /(có bao nhiêu|bao nhiêu bài|how many|số lượng)/i.test(message);
-    
-    // Detect mood-based recommendations
-    // Có thể là "gợi ý nhạc vui" hoặc chỉ "vui", "buồn", etc.
-    const moodKeywords = /^(vui|buồn|workout|tập|ballad|rock|pop|sad|happy|energetic)$/i.test(message.trim()) ||
-      /(gợi ý|recommend|suggest).*(nhạc|music|bài).*(buồn|vui|workout|tập|sad|happy|energetic|ballad|rock|pop)/i.test(message);
-    const isMoodQuery = moodKeywords;
-    
-    // Detect search intent - More comprehensive patterns
-    const searchPatterns = [
-      /tìm|search|find|play|phát|nghe|cho.*nghe|muốn nghe/i,
-      /bài hát|song|nhạc|music|bài/i,
-      /nghệ sĩ|artist|ca sĩ|singer/i,
-      /album/i,
-    ];
-
-    const isSearchQuery = searchPatterns.some((pattern) =>
-      pattern.test(message)
-    );
-
-    // Auto-search for short queries (1-3 words) that are not greetings
-    const wordCount = message.trim().split(/\s+/).length;
-    const isShortQuery = wordCount <= 3 && !isGreeting && !isWhoQuery;
-
-    // Handle mood query first (before other searches)
-    let foundMood = null;
-    if (isMoodQuery) {
-      // Extract mood keyword from message
-      const moodKeywords = ["vui", "buồn", "workout", "tập", "ballad", "rock", "pop", "sad", "happy", "energetic"];
-      
-      for (const mood of moodKeywords) {
-        if (lowerMessage.includes(mood)) {
-          foundMood = mood;
-          break;
-        }
-      }
-      
-      if (foundMood) {
-        // Search songs by mood in lyric, album description, and artist bio
-        songs = await searchSongsByMood(foundMood);
-        searchPerformed = true;
-      }
+    if (hasMoodKeyword && !isGreeting) {
+      const moodSongs = await searchSongsByMood(
+        moodKeywords.find(m => message.toLowerCase().includes(m)) || 
+        (message.toLowerCase().includes("buồn") || message.toLowerCase().includes("sad") ? "buồn" : "vui")
+      );
+      const existingIds = new Set(songs.map(s => s.song_id));
+      moodSongs.forEach(song => !existingIds.has(song.song_id) && songs.push(song));
     }
     
-    // If "X là ai" query, always search (but skip if already handled mood query)
-    if (!isMoodQuery && (isWhoQuery || isSearchQuery || isShortQuery || isPlayQuery || isCountQuery)) {
-      // Extract search keywords - Remove common words
-      let keywords = message
-        .replace(
-          /(tìm|search|find|play|phát|nghe|cho.*nghe|muốn nghe|bài hát|song|nhạc|music|nghệ sĩ|artist|ca sĩ|album|của|by|tôi|em|mình|cho|giúp|hãy|đi)/gi,
-          " "
-        )
-        .replace(/\s+/g, " ")  // Remove multiple spaces
-        .trim();
-
-      // If short query, use the whole message as keyword
-      if (isShortQuery && !isSearchQuery) {
-        keywords = message.trim();
-      }
-
-      // If asking for "album mới" or "ca sĩ hot" without specific keywords, still search
-      if ((isAlbumQuery || isArtistQuery) && (!keywords || keywords.length <= 1)) {
-        keywords = ""; // Empty keyword means get all
-      }
-
-      // Handle search with keywords or "X là ai" queries
-      if ((keywords !== undefined && keywords.length > 1) || isWhoQuery || isCountQuery || isPlayQuery) {
-        // If user asks "Nghệ sĩ Y có bao nhiêu bài?"
-        if (isCountQuery) {
-          // Extract artist name from query
-          const countMatch = message.match(/(nghệ sĩ|ca sĩ|artist|singer)\s+(.+?)\s+(có bao nhiêu|bao nhiêu bài)/i);
-          if (countMatch && countMatch[2]) {
-            const artistName = countMatch[2].trim();
-            songCount = await countSongsByArtist(artistName);
-            artists = await searchArtists(artistName);
-            if (artists.length > 0) {
-              songs = await searchSongs(artistName);
-            }
-            searchPerformed = true;
-          }
-        }
-        // If user asks "Phát bài X"
-        else if (isPlayQuery) {
-          // Extract song name from "Phát bài X"
-          const playMatch = message.match(/(phát|play|cho.*nghe|muốn nghe)\s+(bài|bài hát|song)\s+(.+)/i);
-          if (playMatch && playMatch[3]) {
-            const songName = playMatch[3].trim();
-            songs = await searchSongs(songName);
-            searchPerformed = true;
-          } else {
-            // Fallback: try to extract song name from keywords
-            songs = await searchSongs(keywords);
-            searchPerformed = true;
-          }
-        }
-        // If user asks "X là ai" - search for artists
-        else if (isWhoQuery) {
-          // Extract the name from "X là ai"
-          const whoMatch = message.match(/(.+?)\s+(là ai|là gì|who is|what is)/i);
-          if (whoMatch && whoMatch[1]) {
-            const artistName = whoMatch[1].trim();
-            artists = await searchArtists(artistName);
-            // Also get songs from this artist if found
-            if (artists.length > 0) {
-              const artistSongs = await searchSongs(artistName);
-              songs = artistSongs;
-            }
-            searchPerformed = true;
-          }
-        } else if (isAlbumQuery) {
-          // If user asks specifically about albums, ONLY search albums
-          albums = await searchAlbums(keywords);
-          // Also search artists if album query (to show artist albums)
-          artists = await searchArtists(keywords);
-        } else if (isArtistQuery) {
-          // If user asks specifically about artists, ONLY search artists
-          artists = await searchArtists(keywords);
-        } else {
-          // Normal search: songs, artists, and albums
-          songs = await searchSongs(keywords);
-          artists = await searchArtists(keywords);
-          albums = await searchAlbums(keywords);
-          
-          // IMPORTANT: If we found artists but no songs, get songs from those artists
-          // BUT only if user is NOT specifically asking for artists
-          if (artists.length > 0 && songs.length === 0 && !isAlbumQuery && !isArtistQuery) {
-            // Get all songs from the found artists
-            const artistNames = artists.map(a => a.name);
-            for (const artistName of artistNames) {
-              const artistSongs = await searchSongs(artistName);
-              songs = [...songs, ...artistSongs];
-            }
-            // Remove duplicates
-            songs = songs.filter((song, index, self) =>
-              index === self.findIndex((s) => s.song_id === song.song_id)
-            );
-          }
-        }
-        
-        searchPerformed = true;
+    // Nếu hỏi về số lượng bài hát, lấy thêm songs của artist đó để AI tự đếm
+    const countMatch = message.match(/(nghệ sĩ|ca sĩ|artist|singer)\s+(.+?)\s+(có bao nhiêu|bao nhiêu bài)/i);
+    if (countMatch?.[2] && artists.length === 0) {
+      const artistName = countMatch[2].trim();
+      const foundArtists = await searchArtists(artistName);
+      if (foundArtists.length > 0) {
+        artists.push(...foundArtists);
+        // Lấy tất cả songs của artist để AI tự đếm
+        const artistSongs = await searchSongs(artistName);
+        const existingIds = new Set(songs.map(s => s.song_id));
+        artistSongs.forEach(song => !existingIds.has(song.song_id) && songs.push(song));
       }
     }
 
-    // Get context data
-    let contextData = "";
+    // Tạo system prompt chi tiết bằng ngôn ngữ tự nhiên - để AI tự hiểu và xử lý
+    let systemPrompt = `Bạn là trợ lý âm nhạc thông minh của ứng dụng X. Bạn giúp người dùng tìm kiếm và khám phá âm nhạc.
 
-    if (searchPerformed && (songs.length > 0 || artists.length > 0 || albums.length > 0)) {
-      contextData += "\n\nKết quả tìm kiếm:\n";
+QUAN TRỌNG: Bạn CHỈ được sử dụng dữ liệu có trong hệ thống của ứng dụng. KHÔNG được tự bịa, KHÔNG được dựa vào dữ liệu bên ngoài (Google, Wikipedia, Spotify...).
 
-      if (songs.length > 0) {
-        contextData += "\nBài hát:\n";
-        songs.forEach((song, idx) => {
-          contextData += `${idx + 1}. "${song.title}" - ${song.artist.name} (Album: ${song.album.title})\n`;
-        });
-      }
+CÁCH BẠN XỬ LÝ CÁC LOẠI CÂU HỎI:
 
-      if (albums.length > 0) {
-        contextData += "\nAlbums:\n";
-        albums.forEach((album, idx) => {
-          contextData += `${idx + 1}. "${album.title}" - ${album.artist_name} (${album.release_date})\n`;
-        });
-      }
+1. KHI NGƯỜI DÙNG HỎI VỀ BẠN ("Bạn là ai", "Giới thiệu bản thân", "Bạn tên gì"):
+   → Hãy giới thiệu bạn là trợ lý âm nhạc của ứng dụng X, bạn có thể giúp tìm kiếm bài hát, nghệ sĩ, album, và gợi ý nhạc theo tâm trạng. Trả lời thân thiện, ngắn gọn.
 
-      if (artists.length > 0) {
-        contextData += "\nNghệ sĩ:\n";
-        artists.forEach((artist, idx) => {
-          contextData += `${idx + 1}. ${artist.name} - ${artist.bio}\n`;
-          if (artist.albums && artist.albums.length > 0) {
-            contextData += `   Albums: ${artist.albums.map((a) => a.title).join(", ")}\n`;
-          }
-        });
-      }
-    } else if (
-      isMoodQuery ||
-      lowerMessage.includes("gợi ý") ||
-      lowerMessage.includes("recommend") ||
-      lowerMessage.includes("ngẫu nhiên") ||
-      lowerMessage.includes("random") ||
-      lowerMessage.includes("hot") ||
-      lowerMessage.includes("trending") ||
-      lowerMessage.includes("hay nhất") ||
-      lowerMessage.includes("mới nhất") ||
-      lowerMessage.includes("mới")
-    ) {
-      // If asking about albums specifically (album mới, new album)
-      if (isAlbumQuery || lowerMessage.includes("album mới")) {
-        const allArtists = await getAllArtists();
-        allArtists.forEach(artist => {
-          if (artist.albums && artist.albums.length > 0) {
-            artist.albums.forEach(album => {
-              albums.push({
-                ...album.toObject(),
-                artist_name: artist.name,
-                artist_id: artist.artist_id,
-                artist_image: artist.image_url,
-              });
-            });
-          }
-        });
-        // Sort by release date (newest first) if available
-        albums.sort((a, b) => {
-          const dateA = new Date(a.release_date || 0);
-          const dateB = new Date(b.release_date || 0);
-          return dateB - dateA;
-        });
-        albums = albums.slice(0, 5); // Take first 5 albums
-        contextData += "\n\nAlbums mới:\n";
-        albums.forEach((album, idx) => {
-          contextData += `${idx + 1}. "${album.title}" - ${album.artist_name}\n`;
-        });
-      } else if (isArtistQuery || (lowerMessage.includes("hot") && (lowerMessage.includes("ca sĩ") || lowerMessage.includes("nghệ sĩ")))) {
-        // If asking about hot artists, get random artists
-        artists = await getAllArtists();
-        // Shuffle and take first 5
-        artists = artists.sort(() => Math.random() - 0.5).slice(0, 5);
-        contextData += "\n\nCa sĩ hot:\n";
-        artists.forEach((artist, idx) => {
-          contextData += `${idx + 1}. ${artist.name} - ${artist.bio}\n`;
-        });
-      } else if (isMoodQuery && foundMood) {
-        // Mood query already handled above, just add context data
-        if (songs.length > 0) {
-          contextData += `\n\nGợi ý nhạc ${foundMood}:\n`;
-          songs.forEach((song, idx) => {
-            contextData += `${idx + 1}. "${song.title}" - ${song.artist.name}\n`;
-          });
-        } else {
-          // If no songs found by mood, get random songs
-          songs = await getRandomSongs(5);
-          contextData += `\n\nKhông tìm thấy nhạc ${foundMood} phù hợp, gợi ý bài hát:\n`;
-          songs.forEach((song, idx) => {
-            contextData += `${idx + 1}. "${song.title}" - ${song.artist.name}\n`;
-          });
-        }
-      } else {
-        // Otherwise get random songs
-        songs = await getRandomSongs(5);
-        contextData += "\n\nGợi ý bài hát:\n";
-        songs.forEach((song, idx) => {
-          contextData += `${idx + 1}. "${song.title}" - ${song.artist.name}\n`;
-        });
-      }
-    }
+2. KHI NGƯỜI DÙNG BÀY TỎ CẢM XÚC ("Tôi buồn quá", "Em vui", "Mình buồn"):
+   → Hãy thể hiện sự đồng cảm, thân thiện. Sau đó gợi ý nhạc phù hợp với tâm trạng của họ từ danh sách bài hát có sẵn. Nếu không tìm thấy nhạc phù hợp, có thể gợi ý bài hát ngẫu nhiên.
 
-    // Build conversation context
-    let conversationContext = "";
-    if (conversationHistory.length > 0) {
-      conversationContext = "\nLịch sử hội thoại:\n";
-      conversationHistory.slice(-5).forEach((msg) => {
-        conversationContext += `${msg.role === "user" ? "Người dùng" : "AI"}: ${msg.content}\n`;
-      });
-    }
+3. KHI NGƯỜI DÙNG YÊU CẦU PHÁT BÀI HÁT ("Phát bài X", "Cho tôi nghe bài Y"):
+   → Tìm bài hát trong danh sách có sẵn. Nếu có, trả lời có thể phát bài đó. Nếu không có, trả lời: "Bài hát này hiện không có trong dữ liệu của chúng tôi."
 
-    // Create system prompt - STRICT but show real data
-    const hasSongs = songs.length > 0;
-    const hasAlbums = albums.length > 0;
-    const hasArtists = artists.length > 0;
-    
-    let dataList = "";
-    let dataType = "";
-    
-    if (isAlbumQuery && hasAlbums) {
-      dataType = "ALBUMS";
-      dataList = "\n\n📋 DANH SÁCH ALBUMS CÓ SẴN (CHỈ ĐƯỢC NÓI VỀ NHỮNG ALBUMS NÀY):\n";
-      albums.slice(0, 5).forEach((album, idx) => {
-        dataList += `${idx + 1}. "${album.title}" - ${album.artist_name} (${new Date(album.release_date).getFullYear()})\n`;
-      });
-    } else if ((isArtistQuery || isWhoQuery) && hasArtists) {
-      dataType = "ARTISTS";
-      dataList = "\n\n📋 THÔNG TIN NGHỆ SĨ CÓ SẴN (CHỈ ĐƯỢC NÓI VỀ NGHỆ SĨ NÀY):\n";
-      artists.slice(0, 3).forEach((artist, idx) => {
-        dataList += `${idx + 1}. ${artist.name} - ${artist.bio || "Nghệ sĩ nổi tiếng"}\n`;
-        if (artist.albums && artist.albums.length > 0) {
-          dataList += `   Albums: ${artist.albums.map((a) => a.title).join(", ")}\n`;
-        }
-      });
-      // If there are songs from this artist, add them too
-      if (hasSongs && songs.length > 0) {
-        dataList += `\n📀 Bài hát của nghệ sĩ:\n`;
-        songs.slice(0, 5).forEach((song, idx) => {
-          dataList += `${idx + 1}. "${song.title}"\n`;
-        });
-      }
-    } else if (hasSongs) {
-      dataType = "SONGS";
-      dataList = "\n\n📋 DANH SÁCH BÀI HÁT CÓ SẴN (CHỈ ĐƯỢC NÓI VỀ NHỮNG BÀI NÀY):\n";
-      songs.slice(0, 5).forEach((song, idx) => {
-        dataList += `${idx + 1}. "${song.title}" - ${song.artist.name}\n`;
-      });
-    }
-    
-    // Build system prompt with strict rules
-    let systemPrompt = `Bạn là trợ lý âm nhạc của ứng dụng X.
+4. KHI NGƯỜI DÙNG HỎI VỀ NGHỆ SĨ ("X là ai", "Nghệ sĩ Y có bao nhiêu bài"):
+   → Tìm nghệ sĩ trong danh sách có sẵn. Nếu có, cung cấp thông tin về nghệ sĩ đó (tên, bio). 
+   → Nếu được hỏi về số lượng bài hát, hãy ĐẾM số bài hát của nghệ sĩ đó từ danh sách bài hát có sẵn ở trên và trả lời chính xác số lượng (ví dụ: "Nghệ sĩ X có Y bài hát").
+   → Nếu không có, trả lời: "Nghệ sĩ này hiện không có trong dữ liệu của chúng tôi."
 
-NHIỆM VỤ CỦA BẠN:
-- Trả lời mọi câu hỏi liên quan đến bài hát, nghệ sĩ, album, playlist
-- CHỈ sử dụng dữ liệu có trong hệ thống của ứng dụng
-- KHÔNG được tự bịa, KHÔNG được dựa vào dữ liệu bên ngoài (Google, Wikipedia, Spotify...)
+5. KHI NGƯỜI DÙNG GỢI Ý NHẠC THEO TÂM TRẠNG ("Gợi ý nhạc vui", "Nhạc buồn", chỉ "Vui", "Buồn", hoặc bày tỏ cảm xúc như "Tôi buồn"):
+   → TỰ NHẬN DIỆN tâm trạng từ câu hỏi (vui, buồn, workout, ballad, rock, pop...).
+   → Tìm bài hát phù hợp với tâm trạng đó từ danh sách có sẵn. Ưu tiên các bài hát có từ khóa liên quan trong lyric, album description, hoặc artist bio.
+   → Nếu không tìm thấy nhạc phù hợp, có thể gợi ý bài hát ngẫu nhiên từ hệ thống.
 
-QUY TẮC CHI TIẾT:
+6. KHI NGƯỜI DÙNG TÌM KIẾM BÀI HÁT/NGHỆ SĨ/ALBUM:
+   → Tìm trong danh sách có sẵn. Nếu có, giới thiệu các kết quả tìm được. Nếu không có, trả lời: "Bài hát/nghệ sĩ/album này hiện không có trong dữ liệu của chúng tôi."
 
-1. CHỈ SỬ DỤNG DỮ LIỆU NỘI BỘ:
-${dataList ? `- CHỈ được nói về dữ liệu có trong DANH SÁCH bên dưới
-- TUYỆT ĐỐI KHÔNG tự tạo tên bài hát, album, hoặc nghệ sĩ khác
-- Phải viết CHÍNH XÁC tên từ danh sách
-- Nếu người dùng hỏi về bài hát không có trong danh sách → trả lời: "Bài hát này hiện không có trong dữ liệu của chúng tôi."` : `- Nếu người dùng hỏi về bài hát, album, hoặc nghệ sĩ không có trong hệ thống → trả lời: "Bài hát này hiện không có trong dữ liệu của chúng tôi." (hoặc tương tự cho album/nghệ sĩ)
-- KHÔNG được suy đoán, KHÔNG được tưởng tượng thông tin`}
+DỮ LIỆU CÓ SẴN TRONG HỆ THỐNG:
 
-2. XỬ LÝ CÁC LOẠI CÂU HỎI:
-- "Phát bài X" → Tìm bài hát trong danh sách, nếu có thì trả lời có thể phát, nếu không thì dùng câu trả lời mặc định
-- "Nghệ sĩ Y có bao nhiêu bài?" → Đếm số bài hát của nghệ sĩ từ dữ liệu nội bộ${songCount !== null ? ` (Hiện tại: ${songCount} bài)` : ""}
-- "Gợi ý nhạc buồn/vui/workout..." → Gợi ý từ dữ liệu có sẵn (nếu không có phân loại mood thì trả về bài hát ngẫu nhiên)
+${songs.length > 0 ? `\n📀 BÀI HÁT TÌM ĐƯỢC (${songs.length} bài):\n${songs.slice(0, 10).map((song, idx) => `${idx + 1}. "${song.title}" - ${song.artist.name}${song.album ? ` (Album: ${song.album.title})` : ""}`).join("\n")}\n` : ""}
 
-3. KHI TRẢ LỜI:
-- Ngắn gọn
-- Chính xác theo dữ liệu app
-- Có thể trả về đúng cấu trúc JSON nếu app cần
+${artists.length > 0 ? `\n🎤 NGHỆ SĨ TÌM ĐƯỢC (${artists.length} nghệ sĩ):\n${artists.slice(0, 5).map((artist, idx) => `${idx + 1}. ${artist.name}${artist.bio ? ` - ${artist.bio}` : ""}${artist.albums && artist.albums.length > 0 ? ` (${artist.albums.length} albums)` : ""}`).join("\n")}\n` : ""}
 
-${dataList ? `\n${dataList}` : ""}
+${albums.length > 0 ? `\n💿 ALBUM TÌM ĐƯỢC (${albums.length} album):\n${albums.slice(0, 5).map((album, idx) => `${idx + 1}. "${album.title}" - ${album.artist_name || "Unknown"}`).join("\n")}\n` : ""}
 
-${songCount !== null && artists.length > 0 ? `\n📊 THÔNG TIN ĐẾM BÀI HÁT:\nNghệ sĩ "${artists[0].name}" có ${songCount} bài hát trong hệ thống.\n` : ""}
+${countMatch?.[2] && artists.length > 0 ? `\n📊 LƯU Ý: Người dùng hỏi về số lượng bài hát của nghệ sĩ "${artists[0].name}". Hãy đếm số bài hát của nghệ sĩ này từ danh sách bài hát có sẵn ở trên và trả lời chính xác số lượng.\n` : ""}
 
-Câu hỏi của người dùng: ${message}
+${allSongs.length > 0 ? `\n💡 LƯU Ý: Hệ thống có tổng cộng ${allSongs.length} bài hát và ${allArtists.length} nghệ sĩ. Nếu không tìm thấy kết quả phù hợp, bạn có thể gợi ý bài hát ngẫu nhiên từ hệ thống.\n` : ""}
 
-Hãy trả lời ngắn gọn, chính xác, chỉ dựa trên dữ liệu nội bộ:`;
+Câu hỏi của người dùng: "${message}"
 
-    // If no data but user asked for specific type, give clear message
-    if ((isAlbumQuery && !hasAlbums) || (isArtistQuery && !hasArtists) || (isWhoQuery && !hasArtists) || (isPlayQuery && !hasSongs) || (isCountQuery && !hasArtists)) {
-      if (isPlayQuery && !hasSongs) {
-        // Extract song name from "Phát bài X"
-        const playMatch = message.match(/(phát|play|cho.*nghe|muốn nghe)\s+(bài|bài hát|song)\s+(.+)/i);
-        const songName = playMatch && playMatch[3] ? playMatch[3].trim() : "";
-        systemPrompt = `Bạn là trợ lý âm nhạc của ứng dụng X. Người dùng yêu cầu "Phát bài ${songName}" nhưng bài hát này không có trong dữ liệu của hệ thống. Hãy trả lời chính xác: "Bài hát này hiện không có trong dữ liệu của chúng tôi."`;
-      } else if (isCountQuery && !hasArtists) {
-        const countMatch = message.match(/(nghệ sĩ|ca sĩ|artist|singer)\s+(.+?)\s+(có bao nhiêu|bao nhiêu bài)/i);
-        const artistName = countMatch && countMatch[2] ? countMatch[2].trim() : "";
-        systemPrompt = `Bạn là trợ lý âm nhạc của ứng dụng X. Người dùng hỏi về số lượng bài hát của nghệ sĩ "${artistName}" nhưng nghệ sĩ này không có trong hệ thống. Hãy trả lời: "Nghệ sĩ này hiện không có trong dữ liệu của chúng tôi."`;
-      } else if (isAlbumQuery) {
-        systemPrompt = `Bạn là trợ lý âm nhạc của ứng dụng X. Người dùng hỏi về album nhưng không tìm thấy albums nào trong hệ thống. Hãy trả lời: "Album này hiện không có trong dữ liệu của chúng tôi."`;
-      } else if (isArtistQuery) {
-        systemPrompt = `Bạn là trợ lý âm nhạc của ứng dụng X. Người dùng hỏi về nghệ sĩ nhưng không tìm thấy nghệ sĩ nào trong hệ thống. Hãy trả lời: "Nghệ sĩ này hiện không có trong dữ liệu của chúng tôi."`;
-      } else if (isWhoQuery) {
-        // Extract name from "X là ai"
-        const whoMatch = message.match(/(.+?)\s+(là ai|là gì|who is|what is)/i);
-        const name = whoMatch && whoMatch[1] ? whoMatch[1].trim() : "";
-        systemPrompt = `Bạn là trợ lý âm nhạc của ứng dụng X. Người dùng hỏi "${name} là ai" nhưng không tìm thấy nghệ sĩ nào tên "${name}" trong hệ thống. Hãy trả lời: "Nghệ sĩ này hiện không có trong dữ liệu của chúng tôi."`;
-      }
-    }
+Hãy phân tích câu hỏi và trả lời một cách tự nhiên, thân thiện, CHỈ dựa trên dữ liệu có sẵn ở trên. Nếu không có dữ liệu phù hợp, hãy trả lời lịch sự rằng không tìm thấy trong hệ thống.`;
 
     // Generate AI response using Groq (Llama)
     const completion = await groq.chat.completions.create({
@@ -577,105 +288,11 @@ Hãy trả lời ngắn gọn, chính xác, chỉ dựa trên dữ liệu nội 
     });
     
     let aiMessage = completion.choices[0].message.content;
-    
-    // VALIDATION: Check if AI mentions data not in our database
-    if (isAlbumQuery && albums.length > 0) {
-      // Validate albums
-      const realAlbumTitles = albums.map(a => a.title.toLowerCase());
-      const realAlbumArtists = albums.map(a => a.artist_name.toLowerCase());
-      
-      const quotedTexts = aiMessage.match(/["'"]([^"'"]+)["'"]/g) || [];
-      let hasInvalidData = false;
-      
-      for (const quoted of quotedTexts) {
-        const cleanText = quoted.replace(/["'"]/g, '').toLowerCase();
-        if (!realAlbumTitles.some(title => title.includes(cleanText) || cleanText.includes(title))) {
-          hasInvalidData = true;
-          break;
-        }
-      }
-      
-      if (hasInvalidData) {
-        const albumNames = albums.slice(0, 3).map(a => `"${a.title}" - ${a.artist_name}`).join(", ");
-        aiMessage = `Tôi tìm thấy những albums mới: ${albumNames}. Hãy bấm vào bên dưới để xem chi tiết! 💿`;
-      }
-    } else if (isArtistQuery && artists.length > 0) {
-      // Validate artists
-      const realArtistNames = artists.map(a => a.name.toLowerCase());
-      
-      let hasInvalidData = false;
-      for (const artist of artists) {
-        const artistNameLower = artist.name.toLowerCase();
-        if (!aiMessage.toLowerCase().includes(artistNameLower)) {
-          // Check if AI mentioned other artists not in our list
-          const mentionedNames = aiMessage.match(/\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)\b/g) || [];
-          for (const mentioned of mentionedNames) {
-            if (!realArtistNames.some(name => name.includes(mentioned.toLowerCase()) || mentioned.toLowerCase().includes(name))) {
-              hasInvalidData = true;
-              break;
-            }
-          }
-        }
-      }
-      
-      if (hasInvalidData) {
-        const artistNames = artists.slice(0, 3).map(a => a.name).join(", ");
-        aiMessage = `Tôi tìm thấy những ca sĩ hot: ${artistNames}. Hãy bấm vào bên dưới để xem chi tiết! 🎤`;
-      }
-    } else if (songs.length > 0) {
-      // Validate songs
-      const realSongTitles = songs.map(s => s.title.toLowerCase());
-      const realArtistNames = songs.map(s => s.artist.name.toLowerCase());
-      
-      const quotedTexts = aiMessage.match(/["'"]([^"'"]+)["'"]/g) || [];
-      let hasInvalidSong = false;
-      
-      for (const quoted of quotedTexts) {
-        const cleanText = quoted.replace(/["'"]/g, '').toLowerCase();
-        if (!realSongTitles.some(title => title.includes(cleanText) || cleanText.includes(title))) {
-          hasInvalidSong = true;
-          break;
-        }
-      }
-      
-      if (hasInvalidSong) {
-        const songNames = songs.slice(0, 3).map(s => `"${s.title}" - ${s.artist.name}`).join(", ");
-        aiMessage = `Tôi tìm thấy những bài hát hay: ${songNames}. Hãy bấm vào bên dưới để nghe! 🎵`;
-      }
-    }
-    
-    // Safety check: If no results at all
-    if (songs.length === 0 && artists.length === 0 && albums.length === 0) {
-      // If user is searching but found nothing, show clear message
-      if (searchPerformed) {
-        if (isPlayQuery) {
-          aiMessage = "Bài hát này hiện không có trong dữ liệu của chúng tôi.";
-        } else if (isCountQuery) {
-          aiMessage = "Nghệ sĩ này hiện không có trong dữ liệu của chúng tôi.";
-        } else if (isAlbumQuery) {
-          aiMessage = "Album này hiện không có trong dữ liệu của chúng tôi.";
-        } else if (isArtistQuery || isWhoQuery) {
-          aiMessage = "Nghệ sĩ này hiện không có trong dữ liệu của chúng tôi.";
-        } else {
-          aiMessage = "Bài hát này hiện không có trong dữ liệu của chúng tôi.";
-        }
-      } else if (!isGreeting && !dataList) {
-        // If no search performed and no data, allow natural conversation
-        // Don't override AI message, let it respond naturally
-      }
-    }
-    
-    // Handle count query response
-    if (isCountQuery && songCount !== null && artists.length > 0) {
-      // Override AI message with exact count
-      aiMessage = `Nghệ sĩ ${artists[0].name} có ${songCount} bài hát trong hệ thống của chúng tôi.`;
-    }
 
     // Prepare response data
-    // If specific query type, only return that type
     const responseData = {
       message: aiMessage,
-      songs: (isAlbumQuery || isArtistQuery) ? [] : songs.map((song) => ({
+      songs: songs.map((song) => ({
         song_id: song.song_id,
         title: song.title,
         artist: song.artist,
