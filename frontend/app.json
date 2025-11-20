@@ -20,8 +20,20 @@
           "action": "VIEW",
           "data": [
             {
-              "scheme": "music-moblie-app",
-              "host": "redirect"
+              "scheme": "com.sptunes.musicmobileapp",
+              "host": "*"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        },
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "musicapp.sptunes.com",
+              "pathPrefix": "/reset-password"
             }
           ],
           "category": ["BROWSABLE", "DEFAULT"]

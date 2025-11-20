@@ -23,9 +23,15 @@ if (process.env.SENDGRID_API_KEY) {
  * Send Reset Password Email
  */
 const sendResetPasswordEmail = async (email, resetToken, userName = "User") => {
-  const resetUrl = `${
+  // Deep link for mobile app
+  const deepLinkUrl = `com.sptunes.musicmobileapp://reset-password?token=${resetToken}`;
+  // Web fallback URL
+  const webUrl = `${
     process.env.FRONTEND_URL || "http://localhost:8081"
   }/forgot-password?token=${resetToken}`;
+
+  // Use deep link as primary, web as fallback
+  const resetUrl = deepLinkUrl;
 
   const msg = {
     to: email,
@@ -156,10 +162,15 @@ const sendResetPasswordEmail = async (email, resetToken, userName = "User") => {
               </div>
 
               <p style="text-align: center; color: #535353; margin: 30px 0; font-size: 14px;">
-                Or copy and paste this link into your browser:
+                Or copy and paste this link:
               </p>
               
               <div class="link-box">${resetUrl}</div>
+              
+              <p style="text-align: center; color: #535353; margin: 20px 0; font-size: 13px;">
+                If the button doesn't work, try opening this link in your browser:<br>
+                <a href="${webUrl}" style="color: #1DB954; text-decoration: none;">${webUrl}</a>
+              </p>
 
               <div class="warning">
                 <p class="warning-title">⚠️ Important Security Notice</p>
