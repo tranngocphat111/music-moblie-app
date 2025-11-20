@@ -1,12 +1,3 @@
-/**
- * SendGrid Email Service
- *
- * Free tier: 100 emails/day
- * - No recipient restrictions (send to anyone)
- * - Fast delivery (similar to Resend)
- * - No DNS verification needed for basic sending
- * - Professional and reliable
- */
 
 require("dotenv").config();
 const sgMail = require("@sendgrid/mail");

@@ -11,7 +11,6 @@ import { LinearGradient } from "expo-linear-gradient";
 
 import ProfileHeader from "@/components/account/ProfileHeader";
 import ProfileStats from "@/components/account/ProfileStats";
-import RecentActivity from "@/components/account/RecentActivity";
 import NowPlayingBar from "@/components/home/NowPlayingBar";
 import TabBar from "@/components/home/TabBar";
 
@@ -57,9 +56,6 @@ export default function AccountScreen() {
 
               {/* Stats: History, Playlists, Albums, Liked, Downloads */}
               <ProfileStats />
-
-              {/* Recent Songs */}
-              <RecentActivity />
             </Animated.View>
           </ScrollView>
         </Animated.View>
