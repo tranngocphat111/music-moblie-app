@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import * as Linking from "expo-linking";
 import { useRouter, useSegments } from "expo-router";
+import { Alert } from "react-native";
 
 export const useDeepLinking = () => {
   const router = useRouter();
@@ -31,31 +32,39 @@ export const useDeepLinking = () => {
 
   const handleDeepLink = (url: string) => {
     try {
+      console.log("🔗 RAW URL:", url);
+
       const { hostname, path, queryParams } = Linking.parse(url);
 
       console.log("📝 Parsed deep link:", {
         hostname,
         path,
         queryParams,
+        fullUrl: url,
       });
 
       // Handle different deep link paths
       if (hostname === "reset-password" || path === "reset-password") {
         const token = queryParams?.token as string;
 
+        console.log("🎯 Reset password handler triggered");
+        console.log("🔑 Token value:", token);
+
         if (token) {
           console.log(
-            "🔑 Reset password token received:",
-            token.substring(0, 20) + "..."
+            "✅ Token found, navigating to forgot-password screen..."
           );
 
-          // Navigate to forgot-password screen with token
-          router.push({
-            pathname: "/(auth)/forgot-password",
-            params: { token },
-          });
+          // Use setTimeout to ensure navigation happens after current render
+          setTimeout(() => {
+            router.push({
+              pathname: "/(auth)/forgot-password",
+              params: { token },
+            });
+          }, 100);
         } else {
           console.warn("⚠️ Reset password link missing token");
+          Alert.alert("Lỗi", "Link reset password không hợp lệ (thiếu token)");
         }
       }
       // Add more deep link handlers here

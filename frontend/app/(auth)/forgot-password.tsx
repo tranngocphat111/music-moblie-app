@@ -58,9 +58,20 @@ export default function ForgotPasswordScreen() {
 
   // Check if there's a token in URL (from email link)
   useEffect(() => {
+    console.log("🔍 [FORGOT-PASSWORD] Checking for token...");
+    console.log("📦 [FORGOT-PASSWORD] Token param:", token);
+    console.log("📦 [FORGOT-PASSWORD] Token type:", typeof token);
+
     if (token && typeof token === "string") {
+      console.log("✅ [FORGOT-PASSWORD] Token found, setting up reset step");
+      console.log(
+        "🔑 [FORGOT-PASSWORD] Token value:",
+        token.substring(0, 30) + "..."
+      );
       setResetToken(token);
       setStep("reset");
+    } else {
+      console.log("ℹ️ [FORGOT-PASSWORD] No token found, staying on email step");
     }
   }, [token]);
 

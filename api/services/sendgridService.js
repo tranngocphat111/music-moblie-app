@@ -23,15 +23,17 @@ if (process.env.SENDGRID_API_KEY) {
  * Send Reset Password Email
  */
 const sendResetPasswordEmail = async (email, resetToken, userName = "User") => {
-  // Deep link for mobile app
-  const deepLinkUrl = `com.sptunes.musicmobileapp://reset-password?token=${resetToken}`;
-  // Web fallback URL
+  // Use web URL as primary (works in email clients)
+  // The frontend will detect mobile and use deep link if needed
   const webUrl = `${
     process.env.FRONTEND_URL || "http://localhost:8081"
   }/forgot-password?token=${resetToken}`;
 
-  // Use deep link as primary, web as fallback
-  const resetUrl = deepLinkUrl;
+  // Deep link for mobile app (backup)
+  const deepLinkUrl = `com.sptunes.musicmobileapp://reset-password?token=${resetToken}`;
+
+  // Use web URL as primary because email clients block custom schemes
+  const resetUrl = webUrl;
 
   const msg = {
     to: email,
