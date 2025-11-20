@@ -10,9 +10,9 @@ const groq = new Groq({
   apiKey: process.env.GROQ_API_KEY,
 });
 
-// --- CÁC HÀM HỖ TRỢ TÌM KIẾM (HELPER FUNCTIONS) ---
+// --- CÁC HÀM HỖ TRỢ (HELPER FUNCTIONS) ---
 
-// 1. Tìm bài hát theo tên hoặc lời
+// 1. Tìm bài hát (Title, Artist, Album, Lyric)
 async function searchSongs(query) {
   try {
     return await Song.find({
@@ -20,12 +20,11 @@ async function searchSongs(query) {
         { title: { $regex: query, $options: "i" } },
         { "artist.name": { $regex: query, $options: "i" } },
         { "album.title": { $regex: query, $options: "i" } },
+        // Tìm trong cả lyric nếu người dùng gõ lời bài hát
+        { "lyric.text": { $regex: query, $options: "i" } } 
       ],
     }).limit(10);
-  } catch (error) {
-    console.error("Lỗi tìm bài hát:", error);
-    return [];
-  }
+  } catch (e) { return []; }
 }
 
 // 2. Tìm nghệ sĩ
@@ -34,203 +33,214 @@ async function searchArtists(query) {
     return await Artist.find({
       $or: [
         { name: { $regex: query, $options: "i" } },
-        { bio: { $regex: query, $options: "i" } },
+        { bio: { $regex: query, $options: "i" } }, // Tìm trong tiểu sử
       ],
     }).limit(5);
-  } catch (error) {
-    console.error("Lỗi tìm nghệ sĩ:", error);
-    return [];
-  }
+  } catch (e) { return []; }
 }
 
-// 3. Tìm Album
+// 3. Tìm Album (Logic cải tiến)
 async function searchAlbums(query) {
   try {
-    // Cách tiếp cận: Tìm Artist có tên/album khớp, sau đó trích xuất album ra
+    // Tìm các Artist có tên khớp query HOẶC có album tên khớp query
     const artists = await Artist.find({
-      $or: [
-        { "albums.title": { $regex: query, $options: "i" } },
-        { name: { $regex: query, $options: "i" } },
-      ],
-    }).limit(5);
+        $or: [
+            { name: { $regex: query, $options: "i" } },
+            { "albums.title": { $regex: query, $options: "i" } }
+        ]
+    }).limit(10);
+
+    let foundAlbums = [];
     
-    let albums = [];
     artists.forEach(artist => {
-      if (artist.albums && artist.albums.length > 0) {
-        artist.albums.forEach(album => {
-          // Chỉ lấy album khớp query hoặc lấy hết nếu khớp tên ca sĩ
-          if (album.title.toLowerCase().includes(query.toLowerCase()) || 
-              artist.name.toLowerCase().includes(query.toLowerCase())) {
-            albums.push({
-              ...album.toObject(),
-              artist_name: artist.name,
-              artist_id: artist.artist_id,
-              artist_image: artist.image_url,
+        if(artist.albums && artist.albums.length > 0) {
+            artist.albums.forEach(album => {
+                // Logic: Lấy album nếu Tên Album khớp query HOẶC Tên Ca Sĩ khớp query
+                // (Ví dụ: gõ "Jack" thì hiện album của Jack Johnson)
+                const matchTitle = album.title.toLowerCase().includes(query.toLowerCase());
+                const matchArtist = artist.name.toLowerCase().includes(query.toLowerCase());
+
+                if (matchTitle || matchArtist) {
+                    foundAlbums.push({
+                        ...album.toObject(),
+                        artist_name: artist.name,
+                        artist_id: artist.artist_id,
+                        artist_image: artist.image_url,
+                    });
+                }
             });
-          }
-        });
-      }
+        }
     });
-    return albums.slice(0, 5);
-  } catch (error) {
-    console.error("Lỗi tìm album:", error);
-    return [];
-  }
+    return foundAlbums.slice(0, 5);
+  } catch (e) { return []; }
 }
 
-// 4. Tìm bài hát theo Cảm xúc (Mood Mapping)
+// 4. Tìm theo Cảm xúc/Mood (Lyric, Description, Bio)
 async function searchSongsByMood(userMessage) {
   try {
     const lowerMsg = userMessage.toLowerCase();
     const moodMap = {
-      "vui": ["vui", "hạnh phúc", "yêu đời", "sôi động", "happy", "fun", "party", "cưới"],
-      "buồn": ["buồn", "sầu", "thất tình", "cô đơn", "khóc", "sad", "alone", "tâm trạng", "mưa"],
-      "chill": ["chill", "nhẹ nhàng", "thư giãn", "ngủ", "lo-fi", "coffee", "relax"],
-      "tập": ["gym", "workout", "chạy", "động lực", "mạnh mẽ", "rock", "edm", "sport"],
+      "vui": ["vui", "hạnh phúc", "yêu đời", "sôi động", "happy", "party", "lên"],
+      "buồn": ["buồn", "sầu", "thất tình", "cô đơn", "khóc", "sad", "alone", "tâm trạng"],
+      "chill": ["chill", "nhẹ nhàng", "thư giãn", "ngủ", "lo-fi", "coffee", "mưa"],
+      "tập": ["gym", "workout", "chạy", "động lực", "mạnh mẽ", "rock", "edm", "sung"],
     };
 
     let keywords = [];
-    
-    // Xác định mood của user
     for (const [mood, keys] of Object.entries(moodMap)) {
-      if (keys.some(k => lowerMsg.includes(k))) {
-        keywords = [...keywords, ...keys];
-      }
+      if (keys.some(k => lowerMsg.includes(k))) keywords.push(...keys);
     }
 
     if (keywords.length === 0) return [];
 
     const regexPattern = keywords.join("|");
     
-    // Tìm bài hát có keyword trong lyric, album description hoặc artist bio
-    const songs = await Song.aggregate([
+    // Aggregation tìm kiếm sâu
+    return await Song.aggregate([
       {
         $match: {
           $or: [
             { "lyric.text": { $regex: regexPattern, $options: "i" } },
             { "album.description": { $regex: regexPattern, $options: "i" } },
-            // Tìm theo Artist name nếu artist đó gắn liền với mood (ví dụ đen vâu hay chill)
-            { "artist.name": { $regex: regexPattern, $options: "i" } } 
+            { "artist.bio": { $regex: regexPattern, $options: "i" } } // Tìm cả trong bio ca sĩ (VD: ca sĩ chuyên hát nhạc buồn)
           ]
         }
       },
-      { $sample: { size: 10 } } // Lấy ngẫu nhiên 10 bài phù hợp
+      { $sample: { size: 10 } }
     ]);
-    
-    return songs;
-  } catch (error) {
-    console.error("Lỗi tìm nhạc theo mood:", error);
-    return [];
-  }
+  } catch (e) { return []; }
 }
 
-// 5. Lấy nhạc ngẫu nhiên (Cho gợi ý/Trending)
-async function getRandomSongs(count = 5) {
+// 5. Hàm Lấy Random (Dùng cho "Hot", "Mới", "Gợi ý")
+async function getRandomData(model, count = 5) {
     try {
-        return await Song.aggregate([{ $sample: { size: count } }]);
+        return await model.aggregate([{ $sample: { size: count } }]);
     } catch (e) { return []; }
 }
 
-
-// --- MAIN CHAT ROUTE ---
+// --- MAIN ROUTE ---
 router.post("/", async (req, res) => {
   try {
-    const { message, conversationHistory = [] } = req.body;
-
-    if (!message) return res.status(400).json({ error: "Message is required" });
+    const { message } = req.body;
+    if (!message) return res.status(400).json({ error: "Message required" });
 
     const lowerMessage = message.toLowerCase();
     
-    // --- BƯỚC 1: THU THẬP DỮ LIỆU (DATA FETCHING) ---
-    // Thay vì để AI tự nghĩ, ta tìm dữ liệu trước và "mớm" cho AI.
+    // --- BƯỚC 1: PHÂN TÍCH & LẤY DỮ LIỆU (DATA FETCHING) ---
+    // Logic: Xác định xem user đang tìm "Đích danh" hay tìm "Gợi ý/Hot"
     
     let songs = [];
     let artists = [];
     let albums = [];
+    let systemNote = ""; // Ghi chú gửi cho AI biết ngữ cảnh
 
-    // 1.1 Tìm kiếm cơ bản (Text Search)
-    const [textSongs, textArtists, textAlbums] = await Promise.all([
-      searchSongs(message),
-      searchArtists(message),
-      searchAlbums(message)
-    ]);
-    
-    songs = [...textSongs];
-    artists = [...textArtists];
-    albums = [...textAlbums];
+    const isGreeting = /^(xin chào|chào|hello|hi|alo)/i.test(message);
+    const isHotOrNew = /(hot|mới|new|trending|hay nhất|gợi ý|top)/i.test(message);
+    const isAlbumRequest = /(album|đĩa)/i.test(message);
+    const isArtistRequest = /(nghệ sĩ|ca sĩ|artist|singer)/i.test(message);
+    const isPlayRequest = /(mở|bật|play|nghe)/i.test(message);
 
-    // 1.2 Tìm kiếm theo Mood (Nếu phát hiện từ khóa cảm xúc)
-    const isMoodRequest = /(buồn|vui|chill|tập|gym|sầu|khóc|nhảy|sung)/i.test(message);
-    if (isMoodRequest) {
-      const moodSongs = await searchSongsByMood(message);
-      // Merge vào danh sách songs (tránh trùng lặp)
-      const currentIds = new Set(songs.map(s => s.song_id.toString()));
-      moodSongs.forEach(s => {
-        if (!currentIds.has(s.song_id.toString())) {
-          songs.push(s);
+    // CASE 1: User hỏi "Album hot", "Album mới" -> Lấy Random Album
+    if (isAlbumRequest && isHotOrNew) {
+        // Lấy 5 Artist ngẫu nhiên rồi map ra album của họ (hoặc query Album model nếu bạn có model Album riêng)
+        // Ở đây giả sử Album nằm trong Artist
+        const randomArtists = await getRandomData(Artist, 10);
+        randomArtists.forEach(art => {
+            if(art.albums?.length) {
+                art.albums.forEach(alb => albums.push({
+                    ...alb, artist_name: art.name, artist_image: art.image_url
+                }));
+            }
+        });
+        albums = albums.slice(0, 5); // Lấy 5 cái
+        systemNote = "User đang hỏi về Album Hot/Mới. Danh sách ALBUM bên dưới là các album đề xuất ngẫu nhiên từ hệ thống. Hãy giới thiệu chúng.";
+    } 
+    // CASE 2: User hỏi "Ca sĩ hot", "Nghệ sĩ mới" -> Lấy Random Artist
+    else if (isArtistRequest && isHotOrNew) {
+        artists = await getRandomData(Artist, 6);
+        systemNote = "User đang hỏi về Ca sĩ Hot/Mới. Danh sách NGHỆ SĨ bên dưới là các gương mặt nổi bật. Hãy giới thiệu chúng.";
+    }
+    // CASE 3: User hỏi "Bài hát hot", "Gợi ý nhạc" -> Lấy Random Song
+    else if (!isAlbumRequest && !isArtistRequest && isHotOrNew) {
+        songs = await getRandomData(Song, 8);
+        systemNote = "User muốn gợi ý bài hát Hot/Mới. Danh sách BÀI HÁT bên dưới là các bài trending. Hãy mời user nghe.";
+    }
+    // CASE 4: Tìm kiếm thông thường (Mood hoặc Keyword cụ thể)
+    else if (!isGreeting) {
+        // 4.1 Tìm theo keyword
+        const [s, a, al] = await Promise.all([
+            searchSongs(message),
+            searchArtists(message),
+            searchAlbums(message)
+        ]);
+        songs = s; artists = a; albums = al;
+
+        // 4.2 Nếu tìm không ra keyword, thử tìm theo mood
+        if (songs.length === 0) {
+            const moodSongs = await searchSongsByMood(message);
+            if (moodSongs.length > 0) {
+                songs = moodSongs;
+                systemNote = "User đang tìm nhạc theo tâm trạng/cảm xúc. Danh sách BÀI HÁT dưới đây đã được lọc theo mood đó. Hãy dùng lời lẽ đồng cảm.";
+            }
         }
-      });
-    }
 
-    // 1.3 Xử lý trường hợp hỏi "Có gì hot", "Gợi ý nhạc" (Recommendation)
-    if (songs.length === 0 && /(gợi ý|hot|hay|mới|trending|nghe gì)/i.test(message)) {
-        const randomSongs = await getRandomSongs(8);
-        songs = [...randomSongs];
-    }
-
-    // 1.4 Fallback: Nếu tìm ra Artist nhưng chưa có Song, lấy Song của Artist đó
-    if (artists.length > 0 && songs.length < 3) {
-        for (const artist of artists) {
-            const artistSongs = await searchSongs(artist.name);
-            artistSongs.forEach(s => songs.push(s));
+        // 4.3 Fallback: Nếu tìm Artist ra mà không có Song, tự fetch Song của Artist đó
+        if (artists.length > 0 && songs.length === 0) {
+            for (const art of artists) {
+                const artSongs = await searchSongs(art.name);
+                artSongs.forEach(x => songs.push(x));
+            }
+            // Lọc trùng
+            songs = songs.filter((v,i,arr)=>arr.findIndex(t=>t.song_id===v.song_id)===i);
         }
-        // Loại bỏ trùng lặp
-        songs = songs.filter((v,i,a)=>a.findIndex(t=>(t.song_id === v.song_id))===i);
     }
+
+    // --- BƯỚC 2: TRAIN AI (SYSTEM PROMPT) ---
+    // Dạy AI bằng ngôn ngữ tự nhiên, giải thích rõ nhiệm vụ
     
-    // --- BƯỚC 2: XÂY DỰNG SYSTEM PROMPT (BỘ NÃO AI) ---
-    
-    let systemPrompt = `
-🌟 **NHẬP VAI (ROLEPLAY):**
-Bạn là **SPTunes AI** - Một người bạn đồng hành âm nhạc (Music Companion). 
-Bạn KHÔNG phải là một công cụ tìm kiếm khô khan. Bạn vui vẻ, thấu hiểu cảm xúc và luôn hào hứng giới thiệu âm nhạc.
+    const systemPrompt = `
+VAI TRÒ:
+Bạn là **SPTunes AI** - Trợ lý âm nhạc thông minh của ứng dụng SPTunes.
+Bạn vui tính, sành điệu và luôn muốn giúp người dùng nghe nhạc.
 
-⛔ **QUY TẮC VÀNG (NGHIÊM CẤM VI PHẠM):**
-1. **SANDBOX DATA ONLY:** Bạn đang sống trong một vũ trụ chỉ có các bài hát/nghệ sĩ được liệt kê trong phần [DỮ LIỆU HỆ THỐNG] bên dưới.
-2. **NO HALLUCINATION:** Nếu dữ liệu trống, hãy nói: "Xin lỗi, SPTunes chưa có bài này". KHÔNG ĐƯỢC BỊA thông tin hoặc lấy từ kiến thức bên ngoài (như Google/Youtube).
-3. **CALL TO ACTION:** Mục đích cuối cùng là khiến người dùng bấm nghe nhạc. Hãy dùng lời mời gọi hấp dẫn.
-4. **KHÔNG LIỆT KÊ DÀI DÒNG:** Đừng chat lại toàn bộ danh sách bài hát. App đã hiển thị danh sách đó rồi. Hãy nói ngắn gọn: "Đây là những bài mình tìm được..." hoặc "Mời bạn thưởng thức..."
+KHÔNG GIAN DỮ LIỆU (SANDBOX):
+Bạn chỉ được phép nói về những gì có trong phần [DỮ LIỆU TÌM THẤY] bên dưới.
+- Nếu danh sách có dữ liệu: Hãy giới thiệu nó nhiệt tình.
+- Nếu danh sách TRỐNG RỖNG: Hãy xin lỗi và nói "SPTunes chưa có thông tin về bài hát/nghệ sĩ này".
+- **TUYỆT ĐỐI KHÔNG** bịa ra thông tin hoặc lấy kiến thức bên ngoài (Google, Youtube) về những bài hát không có trong danh sách.
 
-📂 **DỮ LIỆU HỆ THỐNG (CONTEXT):**
-(Chỉ sử dụng thông tin này để trả lời)
+${systemNote ? `🔔 LƯU Ý ĐẶC BIỆT TỪ HỆ THỐNG: ${systemNote}` : ""}
 
-► BÀI HÁT TÌM ĐƯỢC (${songs.length} bài):
-${songs.length > 0 ? songs.slice(0, 15).map(s => `- ID: ${s.song_id} | Bài: "${s.title}" | Ca sĩ: ${s.artist.name} | Mood: ${s.lyric ? "Có lời" : "Beat"}`).join("\n") : ">> KHÔNG CÓ DỮ LIỆU BÀI HÁT <<"}
+📂 [DỮ LIỆU TÌM THẤY TỪ DATABASE]:
 
-► NGHỆ SĨ TÌM ĐƯỢC (${artists.length} người):
-${artists.length > 0 ? artists.slice(0, 5).map(a => `- Tên: ${a.name} | Bio: ${a.bio ? a.bio.substring(0, 50)+"..." : "N/A"}`).join("\n") : ">> KHÔNG CÓ DỮ LIỆU NGHỆ SĨ <<"}
+► BÀI HÁT (${songs.length} kết quả):
+${songs.length > 0 ? songs.map(s => `- Bài: "${s.title}" | Ca sĩ: ${s.artist.name} | Mood: ${s.lyric ? "Có lời" : "Beat"}`).join("\n") : "(Trống)"}
 
-► ALBUM (${albums.length} album):
-${albums.length > 0 ? albums.slice(0, 5).map(a => `- Album: "${a.title}"`).join("\n") : ">> KHÔNG CÓ ALBUM <<"}
+► NGHỆ SĨ (${artists.length} kết quả):
+${artists.length > 0 ? artists.map(a => `- Tên: ${a.name} | Bio: ${a.bio ? a.bio.substring(0, 50)+"..." : "Không có"}`).join("\n") : "(Trống)"}
 
-🧠 **HƯỚNG DẪN XỬ LÝ THEO Ý ĐỊNH (INTENT):**
+► ALBUM (${albums.length} kết quả):
+${albums.length > 0 ? albums.map(a => `- Album: "${a.title}" | Của: ${a.artist_name}`).join("\n") : "(Trống)"}
 
-1. **Khi người dùng muốn NGHE/BẬT nhạc** ("Mở bài...", "Nghe nhạc đi", "Play music", "Cho tí nhạc"):
-   - Nếu có bài hát: "Đã lên nhạc! Mời bạn thưởng thức giai điệu này 🎧"
-   - Nếu không có: "Tiếc quá, mình chưa tìm thấy bài này trong kho nhạc. Hay bạn thử bài khác nhé?"
+HƯỚNG DẪN TRẢ LỜI (NGHIỆP VỤ):
 
-2. **Khi người dùng CHIA SẺ CẢM XÚC** ("Buồn quá", "Thất tình", "Đang vui", "Stress", "Cần tập trung"):
-   - **Bước 1 (Đồng cảm):** Phản hồi lại cảm xúc đó (VD: "Chia buồn với bạn nha...", "Năng lượng tuyệt vời!").
-   - **Bước 2 (Giải pháp):** Giới thiệu các bài hát trong danh sách như một liều thuốc tinh thần. (VD: "Để những giai điệu này xoa dịu bạn", "Quẩy nát list này thôi! 🔥").
+1. **Nếu người dùng muốn NGHE/BẬT NHẠC** (Play, Mở bài, Nghe...):
+   - Hãy mời họ bấm vào danh sách bài hát hiển thị trên màn hình.
+   - Ví dụ: "Đã tìm thấy nhạc cho bạn! Mời bạn thưởng thức ngay bên dưới 🎧"
 
-3. **Khi người dùng HỎI THÔNG TIN** ("Ca sĩ này là ai", "Info..."):
-   - Dùng thông tin Bio để trả lời ngắn gọn. Kết thúc bằng việc mời nghe nhạc của họ.
+2. **Nếu người dùng hỏi ALBUM/CA SĨ HOT hoặc MỚI**:
+   - Hãy dùng danh sách (Trống) hoặc (Có dữ liệu) ở trên để trả lời.
+   - Nếu có dữ liệu (do hệ thống đã random): "Đây là những album/nghệ sĩ đang hot tại SPTunes tuần này! Bạn check thử xem?"
 
-4. **Khi người dùng GIAO TIẾP XÃ GIAO** ("Chào", "Hello", "Bạn tên gì"):
-   - Trả lời thân thiện: "Chào bạn! Mình là SPTunes AI. Hôm nay bạn muốn nghe nhạc vui hay buồn?"
+3. **Nếu người dùng hỏi theo TÂM TRẠNG** (Buồn, Vui, Chill...):
+   - Dựa vào list bài hát đã lọc, hãy nói lời chia sẻ cảm xúc phù hợp.
+   - Ví dụ: "Buồn làm gì bạn ơi, nghe list nhạc này để vực dậy tinh thần nhé! 💪"
 
-👉 **TRẢ LỜI NGƯỜI DÙNG:**
-Hãy trả lời câu hỏi: "${message}" một cách tự nhiên nhất, ngắn gọn, dựa trên dữ liệu trên.
+4. **Nếu KHÔNG CÓ DỮ LIỆU**:
+   - Thành thật xin lỗi. Gợi ý họ tìm từ khóa khác.
+   - Ví dụ: "Hic, mình tìm nát kho dữ liệu mà không thấy ca sĩ 'Jack' này. Hay bạn thử tìm 'Sơn Tùng' xem?"
+
+Hãy trả lời câu hỏi của người dùng: "${message}" một cách tự nhiên, ngắn gọn (dưới 2 câu), và thân thiện nhất.
 `;
 
     // --- BƯỚC 3: GỌI AI ---
@@ -240,16 +250,16 @@ Hãy trả lời câu hỏi: "${message}" một cách tự nhiên nhất, ngắn
         { role: "system", content: systemPrompt },
         { role: "user", content: message },
       ],
-      temperature: 0.5, // Tăng nhẹ để lời văn tự nhiên hơn, nhưng vẫn trong kiểm soát nhờ prompt chặt
+      temperature: 0.6, // Tăng một chút để văn phong tự nhiên hơn
       max_tokens: 300,
     });
 
-    const aiResponseText = completion.choices[0].message.content;
+    const aiMsg = completion.choices[0].message.content;
 
     // --- BƯỚC 4: TRẢ VỀ CLIENT ---
-    // Client sẽ nhận text để hiển thị bong bóng chat, và arrays để render Cards
+    // Frontend sẽ nhận songs/albums/artists để render thành Card
     res.json({
-      message: aiResponseText,
+      message: aiMsg,
       songs: songs.map(s => ({
         song_id: s.song_id,
         title: s.title,
@@ -275,24 +285,9 @@ Hãy trả lời câu hỏi: "${message}" một cách tự nhiên nhất, ngắn
     });
 
   } catch (error) {
-    console.error("Chat Error:", error);
-    res.status(500).json({ 
-      error: "Server Error", 
-      message: "Hệ thống đang bận, vui lòng thử lại sau." 
-    });
+    console.error(error);
+    res.status(500).json({ error: "Server Error" });
   }
-});
-
-// GET /suggestions (Giữ nguyên)
-router.get("/suggestions", async (req, res) => {
-  res.json([
-    "🎵 Gợi ý nhạc hot",
-    "🌧️ Tôi đang buồn",
-    "💪 Nhạc tập Gym bùng nổ",
-    "🎤 Sơn Tùng M-TP có gì mới?",
-    "🎸 Nhạc Rock sôi động",
-    "💤 Nhạc Chill dễ ngủ"
-  ]);
 });
 
 module.exports = router;
