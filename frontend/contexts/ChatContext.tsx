@@ -9,6 +9,7 @@ export interface ChatMessage {
   timestamp: Date;
   songs?: Song[];
   artists?: any[];
+  albums?: any[];
 }
 
 interface ChatContextType {
@@ -17,6 +18,7 @@ interface ChatContextType {
   sendMessage: (message: string) => Promise<void>;
   clearMessages: () => void;
   getSuggestions: () => Promise<string[]>;
+  startNewChat: () => void;
 }
 
 const ChatContext = createContext<ChatContextType | undefined>(undefined);
@@ -80,6 +82,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({
         timestamp: new Date(),
         songs: data.songs || [],
         artists: data.artists || [],
+        albums: data.albums || [],
       };
 
       setMessages((prev) => [...prev, aiMessage]);
@@ -102,6 +105,11 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const clearMessages = () => {
     setMessages([]);
+  };
+
+  const startNewChat = () => {
+    setMessages([]);
+    setIsLoading(false);
   };
 
   const getSuggestions = async (): Promise<string[]> => {
@@ -128,6 +136,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({
     sendMessage,
     clearMessages,
     getSuggestions,
+    startNewChat,
   };
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;

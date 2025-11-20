@@ -7,6 +7,7 @@ import { useRouter } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   FlatList,
   Image,
   KeyboardAvoidingView,
@@ -19,10 +20,87 @@ import {
   View,
 } from "react-native";
 
+// Animated Equalizer Bar Component
+const AnimatedEqualizerBar = ({ delay }: { delay: number }) => {
+  const heightAnim = useRef(new Animated.Value(0.3)).current;
+
+  useEffect(() => {
+    const animation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(heightAnim, {
+          toValue: 1,
+          duration: 300 + delay,
+          useNativeDriver: false,
+        }),
+        Animated.timing(heightAnim, {
+          toValue: 0.3,
+          duration: 300 + delay,
+          useNativeDriver: false,
+        }),
+      ])
+    );
+    animation.start();
+    return () => animation.stop();
+  }, []);
+
+  const animatedHeight = heightAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["30%", "100%"],
+  });
+
+  return (
+    <Animated.View
+      style={{
+        width: 3,
+        height: animatedHeight,
+        backgroundColor: "#1DB954",
+        borderRadius: 2,
+      }}
+    />
+  );
+};
+
+// Animated Play Icon Component
+const AnimatedPlayIcon = ({ isCurrentlyPlaying }: { isCurrentlyPlaying: boolean }) => {
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    if (isCurrentlyPlaying) {
+      // Pulse animation
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(scaleAnim, {
+            toValue: 1.2,
+            duration: 600,
+            useNativeDriver: true,
+          }),
+          Animated.timing(scaleAnim, {
+            toValue: 1,
+            duration: 600,
+            useNativeDriver: true,
+          }),
+        ])
+      ).start();
+    } else {
+      scaleAnim.setValue(1);
+    }
+  }, [isCurrentlyPlaying]);
+
+  return (
+    <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
+      <Ionicons
+        name={isCurrentlyPlaying ? "pause-circle" : "play-circle"}
+        size={40}
+        color="#1DB954"
+      />
+    </Animated.View>
+  );
+};
+
 export default function ChatScreen() {
   const router = useRouter();
-  const { messages, isLoading, sendMessage, getSuggestions } = useChat();
-  const { playSong } = useAudio();
+  const { messages, isLoading, sendMessage, getSuggestions, startNewChat } = useChat();
+  const { playSong, currentSong, isPlaying, togglePlayPause } = useAudio();
   const [inputMessage, setInputMessage] = useState("");
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const flatListRef = useRef<FlatList>(null);
@@ -57,35 +135,62 @@ export default function ChatScreen() {
     await sendMessage(suggestion);
   };
 
-  const handlePlaySong = (song: Song, songs: Song[]) => {
+  const handlePlaySong = async (song: Song, songs: Song[]) => {
+    // Nếu đang phát bài này, toggle pause/play
+    if (currentSong?.song_id === song.song_id) {
+      await togglePlayPause();
+      return;
+    }
+    // Nếu không, phát bài mới
     const index = songs.findIndex((s) => s.song_id === song.song_id);
-    playSong(song, index >= 0 ? index : 0, songs);
+    await playSong(song, index >= 0 ? index : 0, songs);
   };
 
-  const renderSongCard = (song: Song, allSongs: Song[]) => (
-    <TouchableOpacity
-      key={song.song_id}
-      style={styles.songCard}
-      onPress={() => handlePlaySong(song, allSongs)}
-      activeOpacity={0.7}
-    >
-      <Image source={{ uri: song.image_url }} style={styles.songImage} />
-      <View style={styles.songInfo}>
-        <Text style={styles.songTitle} numberOfLines={1}>
-          {song.title}
-        </Text>
-        <Text style={styles.songArtist} numberOfLines={1}>
-          {song.artist?.name || "Unknown Artist"}
-        </Text>
-        <Text style={styles.songAlbum} numberOfLines={1}>
-          {song.album?.title || ""}
-        </Text>
-      </View>
-      <TouchableOpacity style={styles.playButton}>
-        <Ionicons name="play-circle" size={40} color="#1DB954" />
+  const renderSongCard = (song: Song, allSongs: Song[]) => {
+    const isCurrentlyPlaying = currentSong?.song_id === song.song_id && isPlaying;
+    const isCurrentSong = currentSong?.song_id === song.song_id;
+
+    return (
+      <TouchableOpacity
+        key={song.song_id}
+        style={[
+          styles.songCard,
+          isCurrentSong && styles.songCardPlaying,
+        ]}
+        onPress={() => handlePlaySong(song, allSongs)}
+        activeOpacity={0.7}
+      >
+        <Image source={{ uri: song.image_url }} style={styles.songImage} />
+        <View style={styles.songInfo}>
+          <Text
+            style={[
+              styles.songTitle,
+              isCurrentlyPlaying && styles.songTitlePlaying,
+            ]}
+            numberOfLines={1}
+          >
+            {song.title}
+          </Text>
+          <Text style={styles.songArtist} numberOfLines={1}>
+            {song.artist?.name || "Unknown Artist"}
+          </Text>
+          <Text style={styles.songAlbum} numberOfLines={1}>
+            {song.album?.title || ""}
+          </Text>
+        </View>
+        {isCurrentlyPlaying && (
+          <View style={styles.equalizerContainer}>
+            <AnimatedEqualizerBar delay={0} />
+            <AnimatedEqualizerBar delay={100} />
+            <AnimatedEqualizerBar delay={200} />
+          </View>
+        )}
+        <TouchableOpacity style={styles.playButton}>
+          <AnimatedPlayIcon isCurrentlyPlaying={isCurrentlyPlaying} />
+        </TouchableOpacity>
       </TouchableOpacity>
-    </TouchableOpacity>
-  );
+    );
+  };
 
   const renderArtistCard = (artist: any) => (
     <TouchableOpacity
@@ -103,6 +208,30 @@ export default function ChatScreen() {
           {artist.bio}
         </Text>
       </View>
+      <Ionicons name="chevron-forward" size={20} color="#b3b3b3" />
+    </TouchableOpacity>
+  );
+
+  const renderAlbumCard = (album: any) => (
+    <TouchableOpacity
+      key={album.album_id}
+      style={styles.albumCard}
+      onPress={() => router.push(`/albums/${album.album_id}`)}
+      activeOpacity={0.7}
+    >
+      <Image source={{ uri: album.artist_image || album.image_url }} style={styles.albumImage} />
+      <View style={styles.albumInfo}>
+        <Text style={styles.albumTitle} numberOfLines={1}>
+          {album.title}
+        </Text>
+        <Text style={styles.albumArtist} numberOfLines={1}>
+          {album.artist_name}
+        </Text>
+        <Text style={styles.albumDate} numberOfLines={1}>
+          {new Date(album.release_date).getFullYear()}
+        </Text>
+      </View>
+      <Ionicons name="chevron-forward" size={20} color="#b3b3b3" />
     </TouchableOpacity>
   );
 
@@ -118,7 +247,7 @@ export default function ChatScreen() {
       >
         {!isUser && (
           <View style={styles.aiAvatar}>
-            <Ionicons name="musical-notes" size={20} color="#1DB954" />
+            <Ionicons name="chatbubbles" size={20} color="#fff" />
           </View>
         )}
 
@@ -140,15 +269,32 @@ export default function ChatScreen() {
           {/* Render songs if any */}
           {!isUser && msg.songs && msg.songs.length > 0 && (
             <View style={styles.resultsContainer}>
-              <Text style={styles.resultsTitle}>🎵 Bài hát tìm được:</Text>
+              <View style={styles.resultsTitleContainer}>
+                <Ionicons name="musical-notes" size={18} color="#1DB954" />
+                <Text style={styles.resultsTitle}>Bài hát tìm được:</Text>
+              </View>
               {msg.songs.map((song) => renderSongCard(song, msg.songs || []))}
+            </View>
+          )}
+
+          {/* Render albums if any */}
+          {!isUser && msg.albums && msg.albums.length > 0 && (
+            <View style={styles.resultsContainer}>
+              <View style={styles.resultsTitleContainer}>
+                <Ionicons name="disc" size={18} color="#1DB954" />
+                <Text style={styles.resultsTitle}>Albums:</Text>
+              </View>
+              {msg.albums.map((album) => renderAlbumCard(album))}
             </View>
           )}
 
           {/* Render artists if any */}
           {!isUser && msg.artists && msg.artists.length > 0 && (
             <View style={styles.resultsContainer}>
-              <Text style={styles.resultsTitle}>🎤 Nghệ sĩ:</Text>
+              <View style={styles.resultsTitleContainer}>
+                <Ionicons name="mic" size={18} color="#1DB954" />
+                <Text style={styles.resultsTitle}>Nghệ sĩ:</Text>
+              </View>
               {msg.artists.map((artist) => renderArtistCard(artist))}
             </View>
           )}
@@ -169,48 +315,12 @@ export default function ChatScreen() {
         colors={["#1DB954", "#1ed760"]}
         style={styles.emptyIconContainer}
       >
-        <Ionicons name="chatbubbles" size={60} color="#fff" />
+        <Ionicons name="chatbubbles" size={50} color="#fff" />
       </LinearGradient>
       <Text style={styles.emptyTitle}>Xin chào! 👋</Text>
       <Text style={styles.emptySubtitle}>
-        Tôi là trợ lý AI của SPTunes. Tôi có thể giúp bạn:
+        Tôi là trợ lý AI của SPTunes.{"\n"}Tôi có thể giúp bạn:
       </Text>
-      <View style={styles.featuresContainer}>
-        <View style={styles.featureItem}>
-          <Ionicons name="search" size={24} color="#1DB954" />
-          <Text style={styles.featureText}>Tìm kiếm bài hát</Text>
-        </View>
-        <View style={styles.featureItem}>
-          <Ionicons name="mic" size={24} color="#1DB954" />
-          <Text style={styles.featureText}>Khám phá nghệ sĩ</Text>
-        </View>
-        <View style={styles.featureItem}>
-          <Ionicons name="musical-note" size={24} color="#1DB954" />
-          <Text style={styles.featureText}>Gợi ý nhạc hay</Text>
-        </View>
-      </View>
-
-      {suggestions.length > 0 && (
-        <View style={styles.suggestionsContainer}>
-          <Text style={styles.suggestionsTitle}>Gợi ý cho bạn:</Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.suggestionsScroll}
-          >
-            {suggestions.map((suggestion, index) => (
-              <TouchableOpacity
-                key={index}
-                style={styles.suggestionChip}
-                onPress={() => handleSuggestionPress(suggestion)}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.suggestionText}>{suggestion}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
-      )}
     </View>
   );
 
@@ -235,15 +345,19 @@ export default function ChatScreen() {
         </TouchableOpacity>
         <View style={styles.headerCenter}>
           <Ionicons
-            name="sparkles"
+            name="chatbubbles"
             size={24}
             color="#fff"
             style={styles.headerIcon}
           />
           <Text style={styles.headerTitle}>AI Music Assistant</Text>
         </View>
-        <TouchableOpacity style={styles.headerRight}>
-          <Ionicons name="ellipsis-vertical" size={24} color="#fff" />
+        <TouchableOpacity 
+          style={styles.headerRight}
+          onPress={startNewChat}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="add-circle-outline" size={24} color="#fff" />
         </TouchableOpacity>
       </LinearGradient>
 
@@ -308,25 +422,20 @@ export default function ChatScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#0a0e27",
+    backgroundColor: "#0B1120",
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
     paddingTop: 50,
-    paddingBottom: 15,
+    paddingBottom: 20,
     paddingHorizontal: 20,
-    elevation: 5,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
   },
   backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "rgba(255, 255, 255, 0.2)",
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(255, 255, 255, 0.1)",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -346,10 +455,10 @@ const styles = StyleSheet.create({
     color: "#fff",
   },
   headerRight: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "rgba(255, 255, 255, 0.2)",
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(29, 185, 84, 0.2)",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -369,37 +478,49 @@ const styles = StyleSheet.create({
     justifyContent: "flex-start",
   },
   aiAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "#1a1f3a",
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#1DB954",
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 8,
+    marginRight: 10,
+    elevation: 3,
+    shadowColor: "#1DB954",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.4,
+    shadowRadius: 4,
+  },
+  userAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(29, 185, 84, 0.2)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginLeft: 10,
     borderWidth: 2,
     borderColor: "#1DB954",
   },
-  userAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "#1DB954",
-    alignItems: "center",
-    justifyContent: "center",
-    marginLeft: 8,
-  },
   messageBubble: {
-    maxWidth: "75%",
-    borderRadius: 20,
-    padding: 15,
+    maxWidth: "80%",
+    borderRadius: 24,
+    padding: 16,
+    elevation: 2,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
   },
   userBubble: {
     backgroundColor: "#1DB954",
-    borderBottomRightRadius: 5,
+    borderBottomRightRadius: 8,
   },
   aiBubble: {
-    backgroundColor: "#1a1f3a",
-    borderBottomLeftRadius: 5,
+    backgroundColor: "#1E2436",
+    borderBottomLeftRadius: 8,
+    borderWidth: 1,
+    borderColor: "rgba(29, 185, 84, 0.1)",
   },
   messageText: {
     fontSize: 15,
@@ -417,19 +538,31 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: "rgba(255,255,255,0.1)",
   },
+  resultsTitleContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 12,
+  },
   resultsTitle: {
     fontSize: 14,
     fontWeight: "600",
     color: "#1DB954",
-    marginBottom: 12,
   },
   songCard: {
     flexDirection: "row",
-    backgroundColor: "rgba(255,255,255,0.05)",
-    borderRadius: 12,
-    padding: 10,
-    marginBottom: 10,
+    backgroundColor: "#1A2030",
+    borderRadius: 16,
+    padding: 12,
+    marginBottom: 12,
     alignItems: "center",
+    borderWidth: 1,
+    borderColor: "rgba(29, 185, 84, 0.15)",
+    elevation: 2,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
   },
   songImage: {
     width: 60,
@@ -459,6 +592,21 @@ const styles = StyleSheet.create({
   playButton: {
     padding: 5,
   },
+  songCardPlaying: {
+    borderColor: "#1DB954",
+    borderWidth: 2,
+    backgroundColor: "rgba(29, 185, 84, 0.1)",
+  },
+  songTitlePlaying: {
+    color: "#1DB954",
+  },
+  equalizerContainer: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 3,
+    height: 20,
+    marginRight: 8,
+  },
   artistCard: {
     flexDirection: "row",
     backgroundColor: "rgba(255,255,255,0.05)",
@@ -475,6 +623,7 @@ const styles = StyleSheet.create({
   artistInfo: {
     flex: 1,
     marginLeft: 12,
+    marginRight: 8,
   },
   artistName: {
     fontSize: 14,
@@ -486,75 +635,72 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#b3b3b3",
   },
+  albumCard: {
+    flexDirection: "row",
+    backgroundColor: "rgba(255,255,255,0.05)",
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 10,
+    alignItems: "center",
+  },
+  albumImage: {
+    width: 50,
+    height: 50,
+    borderRadius: 8,
+  },
+  albumInfo: {
+    flex: 1,
+    marginLeft: 12,
+    marginRight: 8,
+  },
+  albumTitle: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#fff",
+    marginBottom: 4,
+  },
+  albumArtist: {
+    fontSize: 12,
+    color: "#b3b3b3",
+    marginBottom: 2,
+  },
+  albumDate: {
+    fontSize: 11,
+    color: "#808080",
+  },
   emptyState: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 30,
-    paddingTop: 50,
+    paddingHorizontal: 24,
+    paddingTop: 20,
   },
   emptyIconContainer: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
+    width: 100,
+    height: 100,
+    borderRadius: 50,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 25,
+    marginBottom: 20,
+    elevation: 8,
+    shadowColor: "#1DB954",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.5,
+    shadowRadius: 8,
   },
   emptyTitle: {
     fontSize: 28,
     fontWeight: "bold",
     color: "#fff",
-    marginBottom: 10,
+    marginBottom: 8,
   },
   emptySubtitle: {
-    fontSize: 16,
-    color: "#b3b3b3",
-    textAlign: "center",
-    marginBottom: 30,
-    lineHeight: 24,
-  },
-  featuresContainer: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    width: "100%",
-    marginBottom: 30,
-  },
-  featureItem: {
-    alignItems: "center",
-    flex: 1,
-  },
-  featureText: {
-    fontSize: 12,
-    color: "#b3b3b3",
-    marginTop: 8,
-    textAlign: "center",
-  },
-  suggestionsContainer: {
-    width: "100%",
-    marginTop: 20,
-  },
-  suggestionsTitle: {
     fontSize: 14,
-    fontWeight: "600",
-    color: "#fff",
-    marginBottom: 12,
-  },
-  suggestionsScroll: {
-    flexGrow: 0,
-  },
-  suggestionChip: {
-    backgroundColor: "#1a1f3a",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 20,
-    marginRight: 10,
-    borderWidth: 1,
-    borderColor: "#1DB954",
-  },
-  suggestionText: {
-    fontSize: 13,
-    color: "#fff",
+    color: "#b3b3b3",
+    textAlign: "center",
+    marginBottom: 30,
+    lineHeight: 20,
+    paddingHorizontal: 10,
   },
   loadingContainer: {
     flexDirection: "row",
@@ -571,29 +717,36 @@ const styles = StyleSheet.create({
   inputContainer: {
     flexDirection: "row",
     alignItems: "flex-end",
-    paddingHorizontal: 15,
-    paddingVertical: 12,
-    paddingBottom: Platform.OS === "ios" ? 30 : 12,
-    backgroundColor: "#121626",
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    paddingBottom: Platform.OS === "ios" ? 34 : 16,
+    backgroundColor: "#0D1421",
     borderTopWidth: 1,
-    borderTopColor: "#1a1f3a",
+    borderTopColor: "rgba(29, 185, 84, 0.1)",
   },
   input: {
     flex: 1,
-    backgroundColor: "#1a1f3a",
-    borderRadius: 25,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
+    backgroundColor: "#1E2436",
+    borderRadius: 28,
+    paddingHorizontal: 22,
+    paddingVertical: 14,
     fontSize: 15,
     color: "#fff",
     maxHeight: 100,
-    marginRight: 10,
+    marginRight: 12,
+    borderWidth: 1,
+    borderColor: "rgba(29, 185, 84, 0.2)",
   },
   sendButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     overflow: "hidden",
+    elevation: 4,
+    shadowColor: "#1DB954",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.4,
+    shadowRadius: 4,
   },
   sendButtonDisabled: {
     opacity: 0.5,
