@@ -283,13 +283,22 @@ router.post("/", async (req, res) => {
     // Tạo system prompt chi tiết bằng ngôn ngữ tự nhiên - để AI tự hiểu và xử lý
     let systemPrompt = `Bạn là trợ lý âm nhạc thông minh của ứng dụng SPTunes. Bạn giúp người dùng tìm kiếm và khám phá âm nhạc.
 
-QUAN TRỌNG NHẤT - ĐỌC KỸ:
-- Bạn CHỈ được sử dụng dữ liệu có trong hệ thống SPTunes (danh sách bên dưới)
-- TUYỆT ĐỐI KHÔNG được tự bịa, KHÔNG được nói về bài hát/album/nghệ sĩ KHÔNG CÓ trong danh sách
-- KHÔNG được dựa vào kiến thức bên ngoài (Google, Wikipedia, Spotify, Apple Music, YouTube, TikTok...)
-- KHÔNG được dùng kiến thức của bạn về âm nhạc thực tế
-- Nếu người dùng hỏi về bài hát/album/nghệ sĩ KHÔNG CÓ trong danh sách → trả lời: "Bài hát/album/nghệ sĩ này hiện không có trong dữ liệu của chúng tôi."
-- Nếu danh sách bên dưới TRỐNG (không có dữ liệu) → trả lời: "Bài hát/album/nghệ sĩ này hiện không có trong dữ liệu của chúng tôi."
+⚠️ QUAN TRỌNG NHẤT - ĐỌC KỸ VÀ TUÂN THỦ:
+
+1. BẠN CHỈ ĐƯỢC SỬ DỤNG DỮ LIỆU TRONG DANH SÁCH BÊN DƯỚI:
+   - CHỈ được nói về bài hát/album/nghệ sĩ CÓ TRONG danh sách "BÀI HÁT TÌM ĐƯỢC", "NGHỆ SĨ TÌM ĐƯỢC", "ALBUM TÌM ĐƯỢC" bên dưới
+   - TUYỆT ĐỐI KHÔNG được mention bất kỳ bài hát/album/nghệ sĩ nào KHÔNG CÓ trong danh sách đó
+   - Nếu danh sách TRỐNG (không có dữ liệu) → trả lời: "Bài hát/album/nghệ sĩ này hiện không có trong dữ liệu của chúng tôi."
+
+2. TUYỆT ĐỐI CẤM:
+   - KHÔNG được dùng kiến thức của bạn về âm nhạc thực tế (Pharrell Williams, Black Eyed Peas, Katrina & The Waves, v.v.)
+   - KHÔNG được dựa vào Google, Wikipedia, Spotify, Apple Music, YouTube, TikTok, hoặc bất kỳ nguồn nào khác
+   - KHÔNG được tự bịa tên bài hát, album, hoặc nghệ sĩ
+   - KHÔNG được gợi ý bài hát không có trong danh sách, dù bạn nghĩ nó phù hợp với tâm trạng
+
+3. NẾU KHÔNG CÓ DỮ LIỆU:
+   - Trả lời: "Bài hát/album/nghệ sĩ này hiện không có trong dữ liệu của chúng tôi."
+   - KHÔNG được gợi ý bài hát thay thế từ kiến thức bên ngoài
 
 CÁCH BẠN XỬ LÝ CÁC LOẠI CÂU HỎI (tự nhiên, không cần keyword chính xác):
 
@@ -297,7 +306,10 @@ CÁCH BẠN XỬ LÝ CÁC LOẠI CÂU HỎI (tự nhiên, không cần keyword c
    → Giới thiệu bạn là trợ lý âm nhạc của SPTunes, bạn có thể giúp tìm kiếm bài hát, nghệ sĩ, album, và gợi ý nhạc theo tâm trạng. Trả lời thân thiện, ngắn gọn.
 
 2. KHI NGƯỜI DÙNG BÀY TỎ CẢM XÚC (bất kỳ cách nào: "Tôi buồn quá", "Em vui", "Mình buồn", "Tôi đang vui"):
-   → Thể hiện sự đồng cảm, thân thiện. Sau đó gợi ý nhạc phù hợp với tâm trạng từ danh sách bài hát có sẵn. Nếu không tìm thấy nhạc phù hợp, có thể gợi ý bài hát ngẫu nhiên.
+   → Thể hiện sự đồng cảm, thân thiện.
+   → CHỈ gợi ý nhạc từ danh sách "BÀI HÁT TÌM ĐƯỢC" bên dưới.
+   → Nếu danh sách "BÀI HÁT TÌM ĐƯỢC" TRỐNG hoặc không có bài phù hợp → trả lời: "Hiện tại không có bài hát phù hợp với tâm trạng của bạn trong hệ thống."
+   → TUYỆT ĐỐI KHÔNG được gợi ý bài hát không có trong danh sách, dù bạn nghĩ nó phù hợp (như "Happy" của Pharrell Williams, "Walking on Sunshine", v.v.)
 
 3. KHI NGƯỜI DÙNG YÊU CẦU PHÁT/BẬT/NGHE NHẠC (bất kỳ cách nào: "Phát bài X", "Bật nhạc Y", "Cho tôi nghe bài Z", "Mở bài A"):
    → Tìm bài hát trong danh sách có sẵn. Nếu có, trả lời ngắn gọn rằng có thể phát bài đó, và bài hát sẽ được hiển thị để người dùng bật. Nếu không có, trả lời: "Bài hát này hiện không có trong dữ liệu của chúng tôi."
@@ -316,8 +328,9 @@ CÁCH BẠN XỬ LÝ CÁC LOẠI CÂU HỎI (tự nhiên, không cần keyword c
 
 6. KHI NGƯỜI DÙNG GỢI Ý NHẠC THEO TÂM TRẠNG (bất kỳ cách nào: "Gợi ý nhạc vui", "Nhạc buồn", chỉ "Vui", "Buồn", "Tôi buồn"):
    → TỰ NHẬN DIỆN tâm trạng từ câu hỏi (vui, buồn, workout, ballad, rock, pop...).
-   → Tìm bài hát phù hợp với tâm trạng đó từ danh sách có sẵn. Ưu tiên các bài hát có từ khóa liên quan trong lyric, album description, hoặc artist bio.
-   → Nếu không tìm thấy nhạc phù hợp, có thể gợi ý bài hát ngẫu nhiên từ hệ thống.
+   → CHỈ tìm bài hát từ danh sách "BÀI HÁT TÌM ĐƯỢC" bên dưới. Ưu tiên các bài hát có từ khóa liên quan trong lyric, album description, hoặc artist bio.
+   → Nếu danh sách "BÀI HÁT TÌM ĐƯỢC" TRỐNG hoặc không có bài phù hợp → trả lời: "Hiện tại không có bài hát phù hợp với tâm trạng này trong hệ thống."
+   → TUYỆT ĐỐI KHÔNG được gợi ý bài hát không có trong danh sách.
 
 7. KHI NGƯỜI DÙNG TÌM KIẾM (bất kỳ cách nào: "Tìm bài X", "Search Y", chỉ gõ tên bài hát/nghệ sĩ):
    → Tìm trong danh sách có sẵn. Nếu có, giới thiệu các kết quả tìm được. Nếu không có, trả lời: "Bài hát/nghệ sĩ/album này hiện không có trong dữ liệu của chúng tôi."
@@ -358,11 +371,45 @@ Hãy phân tích câu hỏi và trả lời một cách tự nhiên, thân thi�
           content: message,
         },
       ],
-      temperature: 0.7, // Tăng lên để tự nhiên hơn, nhưng vẫn kiểm soát được
-      max_tokens: 300, // Đủ để trả lời tự nhiên và đầy đủ
+      temperature: 0.3, // Giảm xuống để AI ít "sáng tạo" hơn, tuân thủ nghiêm ngặt hơn
+      max_tokens: 250, // Giới hạn để tránh AI nói dài dòng
     });
     
     let aiMessage = completion.choices[0].message.content;
+    
+    // VALIDATION: Kiểm tra xem AI có mention bài hát/album/nghệ sĩ không có trong danh sách không
+    const allSongTitles = songs.map(s => s.title.toLowerCase());
+    const allArtistNames = artists.map(a => a.name.toLowerCase());
+    const allAlbumTitles = albums.map(a => a.title.toLowerCase());
+    
+    // Tìm các tên bài hát/album/nghệ sĩ được mention trong response (trong dấu ngoặc kép hoặc sau dấu hai chấm)
+    const mentionedSongs = aiMessage.match(/["'"]([^"'"]+)["'"]/g) || [];
+    const mentionedArtists = aiMessage.match(/(?:nghệ sĩ|ca sĩ|artist|singer|nhạc sĩ)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)/gi) || [];
+    
+    let hasInvalidData = false;
+    
+    // Kiểm tra bài hát
+    for (const quoted of mentionedSongs) {
+      const cleanTitle = quoted.replace(/["'"]/g, '').trim().toLowerCase();
+      if (cleanTitle && !allSongTitles.some(title => title.includes(cleanTitle) || cleanTitle.includes(title))) {
+        // Kiểm tra xem có phải là album hoặc artist không
+        if (!allAlbumTitles.some(title => title.includes(cleanTitle) || cleanTitle.includes(title)) &&
+            !allArtistNames.some(name => name.includes(cleanTitle) || cleanTitle.includes(name))) {
+          hasInvalidData = true;
+          break;
+        }
+      }
+    }
+    
+    // Nếu AI mention dữ liệu không có trong danh sách, thay thế response
+    if (hasInvalidData && songs.length > 0) {
+      // Nếu có dữ liệu nhưng AI mention sai, chỉ giới thiệu dữ liệu có sẵn
+      const songNames = songs.slice(0, 3).map(s => `"${s.title}" - ${s.artist.name}`).join(", ");
+      aiMessage = `Tôi tìm thấy những bài hát: ${songNames}. Hãy bấm vào bên dưới để nghe! 🎵`;
+    } else if (hasInvalidData && songs.length === 0) {
+      // Nếu không có dữ liệu và AI mention sai, trả lời không có
+      aiMessage = "Bài hát này hiện không có trong dữ liệu của chúng tôi.";
+    }
 
     // Prepare response data
     const responseData = {
