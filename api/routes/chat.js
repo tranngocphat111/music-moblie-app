@@ -89,6 +89,60 @@ async function countSongsByArtist(artistName) {
   }
 }
 
+// Helper function to search songs by mood/emotion
+// Tìm trong lyric, album description, và artist bio
+async function searchSongsByMood(moodKeyword) {
+  try {
+    // Map từ khóa cảm xúc sang các từ liên quan
+    const moodMap = {
+      "vui": ["vui", "hạnh phúc", "tươi", "sáng", "yêu đời", "hân hoan", "phấn khởi", "hào hứng", "tích cực"],
+      "buồn": ["buồn", "sầu", "đau", "khổ", "thất vọng", "cô đơn", "lẻ loi", "u sầu", "tủi thân", "xót xa"],
+      "workout": ["năng động", "mạnh mẽ", "tập luyện", "thể dục", "workout", "gym", "energetic", "powerful"],
+      "tập": ["năng động", "mạnh mẽ", "tập luyện", "thể dục", "workout", "gym", "energetic", "powerful"],
+      "ballad": ["ballad", "nhẹ nhàng", "tình cảm", "romantic", "soft", "gentle"],
+      "rock": ["rock", "mạnh mẽ", "powerful", "loud", "guitar"],
+      "pop": ["pop", "phổ biến", "popular", "catchy"]
+    };
+
+    // Lấy danh sách từ khóa liên quan
+    const keywords = moodMap[moodKeyword.toLowerCase()] || [moodKeyword];
+    
+    // Tạo regex pattern từ các từ khóa
+    const regexPattern = keywords.join("|");
+    
+    // Tìm trong lyric (lyric.text)
+    const songsByLyric = await Song.find({
+      "lyric.text": { $regex: regexPattern, $options: "i" }
+    }).limit(20);
+
+    // Tìm trong album description
+    const songsByAlbumDesc = await Song.find({
+      "album.description": { $regex: regexPattern, $options: "i" }
+    }).limit(20);
+
+    // Tìm trong artist bio (cần join với artist)
+    const artistsWithMood = await Artist.find({
+      bio: { $regex: regexPattern, $options: "i" }
+    }).limit(10);
+    
+    const artistIds = artistsWithMood.map(a => a.artist_id);
+    const songsByArtistBio = await Song.find({
+      "artist.artist_id": { $in: artistIds }
+    }).limit(20);
+
+    // Gộp tất cả và loại bỏ trùng lặp
+    const allSongs = [...songsByLyric, ...songsByAlbumDesc, ...songsByArtistBio];
+    const uniqueSongs = allSongs.filter((song, index, self) =>
+      index === self.findIndex((s) => s.song_id === song.song_id)
+    );
+
+    return uniqueSongs.slice(0, 10);
+  } catch (error) {
+    console.error("Error searching songs by mood:", error);
+    return [];
+  }
+}
+
 // Helper function to search albums
 async function searchAlbums(query) {
   try {
@@ -159,7 +213,10 @@ router.post("/", async (req, res) => {
     const isCountQuery = /(có bao nhiêu|bao nhiêu bài|how many|số lượng)/i.test(message);
     
     // Detect mood-based recommendations
-    const isMoodQuery = /(gợi ý|recommend|suggest).*(nhạc|music|bài).*(buồn|vui|workout|tập|sad|happy|energetic|ballad|rock|pop)/i.test(message);
+    // Có thể là "gợi ý nhạc vui" hoặc chỉ "vui", "buồn", etc.
+    const moodKeywords = /^(vui|buồn|workout|tập|ballad|rock|pop|sad|happy|energetic)$/i.test(message.trim()) ||
+      /(gợi ý|recommend|suggest).*(nhạc|music|bài).*(buồn|vui|workout|tập|sad|happy|energetic|ballad|rock|pop)/i.test(message);
+    const isMoodQuery = moodKeywords;
     
     // Detect search intent - More comprehensive patterns
     const searchPatterns = [
@@ -177,8 +234,28 @@ router.post("/", async (req, res) => {
     const wordCount = message.trim().split(/\s+/).length;
     const isShortQuery = wordCount <= 3 && !isGreeting && !isWhoQuery;
 
-    // If "X là ai" query, always search
-    if (isWhoQuery || isSearchQuery || isShortQuery || isPlayQuery || isCountQuery || isMoodQuery) {
+    // Handle mood query first (before other searches)
+    let foundMood = null;
+    if (isMoodQuery) {
+      // Extract mood keyword from message
+      const moodKeywords = ["vui", "buồn", "workout", "tập", "ballad", "rock", "pop", "sad", "happy", "energetic"];
+      
+      for (const mood of moodKeywords) {
+        if (lowerMessage.includes(mood)) {
+          foundMood = mood;
+          break;
+        }
+      }
+      
+      if (foundMood) {
+        // Search songs by mood in lyric, album description, and artist bio
+        songs = await searchSongsByMood(foundMood);
+        searchPerformed = true;
+      }
+    }
+    
+    // If "X là ai" query, always search (but skip if already handled mood query)
+    if (!isMoodQuery && (isWhoQuery || isSearchQuery || isShortQuery || isPlayQuery || isCountQuery)) {
       // Extract search keywords - Remove common words
       let keywords = message
         .replace(
@@ -352,6 +429,21 @@ router.post("/", async (req, res) => {
         artists.forEach((artist, idx) => {
           contextData += `${idx + 1}. ${artist.name} - ${artist.bio}\n`;
         });
+      } else if (isMoodQuery && foundMood) {
+        // Mood query already handled above, just add context data
+        if (songs.length > 0) {
+          contextData += `\n\nGợi ý nhạc ${foundMood}:\n`;
+          songs.forEach((song, idx) => {
+            contextData += `${idx + 1}. "${song.title}" - ${song.artist.name}\n`;
+          });
+        } else {
+          // If no songs found by mood, get random songs
+          songs = await getRandomSongs(5);
+          contextData += `\n\nKhông tìm thấy nhạc ${foundMood} phù hợp, gợi ý bài hát:\n`;
+          songs.forEach((song, idx) => {
+            contextData += `${idx + 1}. "${song.title}" - ${song.artist.name}\n`;
+          });
+        }
       } else {
         // Otherwise get random songs
         songs = await getRandomSongs(5);
