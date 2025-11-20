@@ -55,7 +55,6 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
 
   const loadPlaylistsAndCheckStatus = async () => {
     if (!userEmail || !song) {
-      console.error("No userEmail or song provided");
       Alert.alert("Error", "Please login to manage playlists");
       return;
     }
@@ -102,20 +101,19 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
       const favResponse = await fetch(favUrl);
       if (favResponse.ok) {
         const favorites = await favResponse.json();
-        // Compare song_id as numbers to handle type mismatch
-        const songIdNum = parseInt(String(song.song_id));
+        
+        // Normalize song_id to number for comparison
+        const currentSongIdNum = Number(song.song_id);
+        
         const isInFavorites = Array.isArray(favorites) && favorites.some((s: any) => {
-          if (!s || s.song_id === undefined || s.song_id === null) return false;
-          const favSongId = s.song_id;
-          const favSongIdNum = typeof favSongId === 'number' ? favSongId : parseInt(String(favSongId));
-          if (isNaN(favSongIdNum)) return false;
-          return favSongIdNum === songIdNum || String(favSongIdNum) === String(songIdNum);
+          if (!s || s.song_id == null) return false;
+          return Number(s.song_id) === currentSongIdNum;
         });
+        
         setIsFavorite(isInFavorites);
         setInitialFavorite(isInFavorites);
       }
     } catch (error) {
-      console.error("Error loading playlists:", error);
       const errorMessage = error instanceof Error ? error.message : "Unknown error";
       
       // Check if it's a JSON parse error
@@ -206,7 +204,6 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
             );
           }
         } catch (error) {
-          console.error("Error updating favorite:", error);
         }
       }
 
@@ -220,7 +217,6 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
             }
           );
         } catch (error) {
-          console.error(`Error removing from playlist ${playlistId}:`, error);
         }
       }
 
@@ -233,7 +229,6 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
             body: JSON.stringify(songData),
           });
         } catch (error) {
-          console.error(`Error adding to playlist ${playlistId}:`, error);
         }
       }
 
@@ -241,7 +236,6 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
       await loadPlaylistsAndCheckStatus();
       onClose();
     } catch (error) {
-      console.error("Error updating playlists:", error);
     } finally {
       setIsAdding(false);
     }
@@ -279,7 +273,6 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
         Alert.alert("Error", error.message || "Failed to create playlist");
       }
     } catch (error) {
-      console.error("Error creating playlist:", error);
       Alert.alert("Error", "Failed to create playlist");
     }
   };

@@ -11,6 +11,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { AddToPlaylistModal } from "../modals/AddToPlaylistModal";
 import { API_URL } from "@/constants/Api";
+import { useAudio } from "@/contexts/AudioContext";
 import type { Song } from "@/types";
 
 interface SongOptionsMenuProps {
@@ -20,6 +21,7 @@ interface SongOptionsMenuProps {
   onClose: () => void;
   onAddToQueue?: () => void;
   onPlayNext?: () => void;
+  onFavoriteChange?: (isFavorite: boolean) => void; // Callback when favorite status changes
 }
 
 export const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
@@ -29,7 +31,9 @@ export const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
   onClose,
   onAddToQueue,
   onPlayNext,
+  onFavoriteChange,
 }) => {
+  const { currentSong } = useAudio();
   const [showPlaylistModal, setShowPlaylistModal] = useState(false);
   const [isFavorite, setIsFavorite] = useState(false);
   const slideAnim = useRef(new Animated.Value(300)).current;
@@ -45,18 +49,17 @@ export const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
         if (!res.ok) return;
         const data = await res.json();
         if (!mounted) return;
-        // Compare song_id as numbers to handle type mismatch
-        const songIdNum = parseInt(String(song.song_id));
+        
+        // Normalize song_id to number for comparison (same logic as AddToPlaylistModal)
+        const currentSongIdNum = Number(song.song_id);
+        
         const exists = Array.isArray(data) && data.some((s: any) => {
-          if (!s || s.song_id === undefined || s.song_id === null) return false;
-          const favSongId = s.song_id;
-          const favSongIdNum = typeof favSongId === 'number' ? favSongId : parseInt(String(favSongId));
-          if (isNaN(favSongIdNum)) return false;
-          return favSongIdNum === songIdNum || String(favSongIdNum) === String(songIdNum);
+          if (!s || s.song_id == null) return false;
+          return Number(s.song_id) === currentSongIdNum;
         });
+        
         setIsFavorite(Boolean(exists));
       } catch (err) {
-        console.error("Failed to load favorite status", err);
       }
     };
 
@@ -125,12 +128,13 @@ export const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
           { method: "DELETE" }
         );
         if (!res.ok) {
-          const errorText = await res.text();
-          console.error("Failed to remove favorite:", res.status, errorText);
           // Rollback on error
           setIsFavorite(previousFavorite);
+          onFavoriteChange?.(previousFavorite);
+        } else {
+          // Notify parent component of change
+          onFavoriteChange?.(false);
         }
-        // No need to reload - DELETE response already confirms the state
       } else {
         // Add to favorites
         const res = await fetch(
@@ -142,34 +146,41 @@ export const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
           }
         );
         if (!res.ok) {
-          const errorText = await res.text();
-          console.error("Failed to add favorite:", res.status, errorText);
           // If 400, it means already in favorites - reload to sync
           if (res.status === 400) {
             const favRes = await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/favorites`);
             if (favRes.ok) {
               const data = await favRes.json();
-              const songIdNum = parseInt(String(song.song_id));
+              // Normalize song_id to number for comparison (same logic as AddToPlaylistModal)
+              const currentSongIdNum = Number(song.song_id);
               const exists = Array.isArray(data) && data.some((s: any) => {
-                if (!s || s.song_id === undefined || s.song_id === null) return false;
-                const favSongId = s.song_id;
-                const favSongIdNum = typeof favSongId === 'number' ? favSongId : parseInt(String(favSongId));
-                if (isNaN(favSongIdNum)) return false;
-                return favSongIdNum === songIdNum || String(favSongIdNum) === String(songIdNum);
+                if (!s || s.song_id == null) return false;
+                return Number(s.song_id) === currentSongIdNum;
               });
               setIsFavorite(Boolean(exists));
+              onFavoriteChange?.(Boolean(exists));
             }
           } else {
             // Rollback on other errors
             setIsFavorite(previousFavorite);
+            onFavoriteChange?.(previousFavorite);
           }
+        } else {
+          // Notify parent component of change
+          onFavoriteChange?.(true);
         }
-        // No need to reload - POST response already confirms the state
+      }
+      
+      // If this song is currently playing, reload favorite status in NowPlayingBar
+      if (currentSong?.song_id === song.song_id && (global as any).reloadNowPlayingBarFavorite) {
+        setTimeout(() => {
+          (global as any).reloadNowPlayingBarFavorite();
+        }, 200); // Small delay to ensure API has been updated
       }
     } catch (err) {
-      console.error("Error toggling favorite:", err);
       // Rollback on error
       setIsFavorite(previousFavorite);
+      onFavoriteChange?.(previousFavorite);
     }
   };
 

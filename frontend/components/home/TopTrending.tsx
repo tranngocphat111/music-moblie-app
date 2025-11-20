@@ -136,6 +136,11 @@ const TopTrending: React.FC = () => {
           userEmail={user?.email || ""}
           visible={showOptionsMenu}
           onClose={() => setShowOptionsMenu(false)}
+          onFavoriteChange={(isFavorite) => {
+            // If this song is currently playing, the NowPlayingBar will reload
+            // favorite status automatically when currentSong changes
+            // No need to do anything here as NowPlayingBar listens to currentSong changes
+          }}
         />
       )}
     </View>

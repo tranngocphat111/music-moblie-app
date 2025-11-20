@@ -39,6 +39,8 @@ interface PlayerModalProps {
   isShuffleOn: boolean;
   queue: Song[];
   currentIndex: number | null;
+  initialIsFavorite?: boolean; // Optional: if provided, skip fetch and use this value
+  onFavoriteChange?: (isFavorite: boolean) => void; // Callback when favorite status changes
   onClose: () => void;
   onSeekStart: () => void;
   onSeekComplete: (value: number) => void;
@@ -60,6 +62,8 @@ export function PlayerModal({
   isShuffleOn,
   queue,
   currentIndex,
+  initialIsFavorite,
+  onFavoriteChange,
   onClose,
   onSeekStart,
   onSeekComplete,
@@ -82,63 +86,84 @@ export function PlayerModal({
   const lyricPositions = useRef<number[]>([]).current;
   const [isFavorite, setIsFavorite] = useState(false);
   const [showPlaylistModal, setShowPlaylistModal] = useState(false);
+  const previousSongIdRef = useRef<number | null>(null);
+  const mountKeyRef = useRef(0);
 
   // Load favorite status when song changes or modal opens
   useEffect(() => {
-    const loadFavoriteStatus = async () => {
-      if (!selectedSong || !user?.email || !selectedSong.song_id) {
-        setIsFavorite(false);
-        return;
+    const songId = selectedSong?.song_id;
+    const userEmail = user?.email;
+    
+    // If initialIsFavorite is provided, use it and skip fetch
+    if (initialIsFavorite !== undefined) {
+      setIsFavorite(initialIsFavorite);
+      if (songId) {
+        previousSongIdRef.current = songId;
       }
+      return;
+    }
+    
+    // Only run if we have both songId and userEmail
+    if (!songId || !userEmail) {
+      setIsFavorite(false);
+      return;
+    }
+    
+    let cancelled = false;
+    
+    const loadFavoriteStatus = async () => {
+      // Use values from closure to avoid stale closures
+      const currentSongId = songId!;
+      const currentUserEmail = userEmail!;
+      
+      // Only reset if this is a different song
+      const isDifferentSong = previousSongIdRef.current !== null && previousSongIdRef.current !== currentSongId;
+      
+      if (isDifferentSong) {
+        setIsFavorite(false);
+      }
+      
+      previousSongIdRef.current = currentSongId;
+      
       try {
-        const res = await fetch(`${API_URL}/users/${encodeURIComponent(user.email)}/favorites`);
+        const res = await fetch(`${API_URL}/users/${encodeURIComponent(currentUserEmail)}/favorites`);
+        
+        if (cancelled) {
+          return;
+        }
+        
         if (res.ok) {
           const data = await res.json();
-          // Compare song_id as numbers to handle type mismatch
-          const songIdNum = parseInt(String(selectedSong.song_id));
-          if (isNaN(songIdNum)) {
-            console.error("Invalid song_id:", selectedSong.song_id);
-            setIsFavorite(false);
+          
+          if (cancelled) {
             return;
           }
           
-          const exists = Array.isArray(data) && data.some((s: any) => {
-            if (!s || s.song_id === undefined || s.song_id === null) return false;
-            // Try multiple comparison methods to handle type mismatches
-            const favSongId = s.song_id;
-            const favSongIdNum = typeof favSongId === 'number' ? favSongId : parseInt(String(favSongId));
-            if (isNaN(favSongIdNum)) return false;
-            // Compare both as numbers and as strings to be safe
-            return favSongIdNum === songIdNum || String(favSongIdNum) === String(songIdNum);
-          });
+          // Normalize song_id to number for comparison (same logic as AddToPlaylistModal)
+          const currentSongIdNum = Number(currentSongId);
           
-          console.log("Loading favorite status:", {
-            songId: selectedSong.song_id,
-            songIdNum,
-            favoritesCount: Array.isArray(data) ? data.length : 0,
-            favorites: Array.isArray(data) ? data.map((s: any) => ({ 
-              id: s?.song_id, 
-              idNum: s?.song_id ? parseInt(String(s.song_id)) : null 
-            })) : [],
-            exists,
+          const exists = Array.isArray(data) && data.some((s: any) => {
+            if (!s || s.song_id == null) return false;
+            return Number(s.song_id) === currentSongIdNum;
           });
           
           setIsFavorite(Boolean(exists));
         } else {
-          console.error("Failed to load favorites:", res.status);
           setIsFavorite(false);
         }
       } catch (err) {
-        console.error("Error loading favorite status:", err);
         setIsFavorite(false);
       }
     };
-    // Small delay to ensure modal is fully mounted
-    const timer = setTimeout(() => {
-      loadFavoriteStatus();
-    }, 100);
-    return () => clearTimeout(timer);
-  }, [selectedSong?.song_id, user?.email]);
+    
+    // Start loading favorite status
+    loadFavoriteStatus();
+    
+    // Cleanup function to cancel ongoing fetch if effect re-runs
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedSong?.song_id, user?.email, initialIsFavorite]);
 
   // Reset rotation when song changes
   useEffect(() => {
@@ -279,12 +304,13 @@ export function PlayerModal({
           { method: "DELETE" }
         );
         if (!res.ok) {
-          const errorText = await res.text();
-          console.error("Failed to remove favorite:", res.status, errorText);
           // Rollback on error
           setIsFavorite(previousFavorite);
+          onFavoriteChange?.(previousFavorite);
+        } else {
+          // Notify parent component of change
+          onFavoriteChange?.(false);
         }
-        // No need to reload - DELETE response already confirms the state
       } else {
         // Add to favorites
         const res = await fetch(
@@ -296,34 +322,33 @@ export function PlayerModal({
           }
         );
         if (!res.ok) {
-          const errorText = await res.text();
-          console.error("Failed to add favorite:", res.status, errorText);
           // If 400, it means already in favorites - reload to sync
           if (res.status === 400) {
             const favRes = await fetch(`${API_URL}/users/${encodeURIComponent(user.email)}/favorites`);
             if (favRes.ok) {
               const data = await favRes.json();
-              const songIdNum = parseInt(String(selectedSong.song_id));
+              const currentSongIdNum = Number(selectedSong.song_id);
               const exists = Array.isArray(data) && data.some((s: any) => {
-                if (!s || s.song_id === undefined || s.song_id === null) return false;
-                const favSongId = s.song_id;
-                const favSongIdNum = typeof favSongId === 'number' ? favSongId : parseInt(String(favSongId));
-                if (isNaN(favSongIdNum)) return false;
-                return favSongIdNum === songIdNum || String(favSongIdNum) === String(songIdNum);
+                if (!s || s.song_id == null) return false;
+                return Number(s.song_id) === currentSongIdNum;
               });
               setIsFavorite(Boolean(exists));
+              onFavoriteChange?.(Boolean(exists));
             }
           } else {
             // Rollback on other errors
             setIsFavorite(previousFavorite);
+            onFavoriteChange?.(previousFavorite);
           }
+        } else {
+          // Notify parent component of change
+          onFavoriteChange?.(true);
         }
-        // No need to reload - POST response already confirms the state
       }
     } catch (err) {
-      console.error("Error toggling favorite:", err);
       // Rollback on error
       setIsFavorite(previousFavorite);
+      onFavoriteChange?.(previousFavorite);
     }
   };
 

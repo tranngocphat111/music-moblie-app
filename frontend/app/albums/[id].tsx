@@ -26,32 +26,33 @@ const HEADER_HEIGHT = SCREEN_HEIGHT * 0.45;
 
 // Animated Song Item Component
 const AlbumSongItem = React.memo(({ song, index, isCurrentSong, onPress }: any) => {
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(40)).current;
-  const imageScaleAnim = useRef(new Animated.Value(0.8)).current;
+  // Start with visible state instead of 0 to show immediately
+  const fadeAnim = useRef(new Animated.Value(1)).current;
+  const slideAnim = useRef(new Animated.Value(0)).current;
+  const imageScaleAnim = useRef(new Animated.Value(1)).current;
   const glowAnim = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
-  // Entrance animations
+  // Entrance animations - reduced delay so all songs appear quickly
   React.useEffect(() => {
     Animated.parallel([
       Animated.timing(fadeAnim, {
         toValue: 1,
-        duration: 700,
-        delay: index * 60,
+        duration: 500,
+        delay: index * 30, // Reduced from 60ms to 30ms
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
       Animated.spring(slideAnim, {
         toValue: 0,
-        delay: index * 60,
+        delay: index * 30, // Reduced from 60ms to 30ms
         tension: 60,
         friction: 8,
         useNativeDriver: true,
       }),
       Animated.spring(imageScaleAnim, {
         toValue: 1,
-        delay: index * 60 + 100,
+        delay: index * 30 + 50, // Reduced from 60ms + 100ms to 30ms + 50ms
         tension: 50,
         friction: 6,
         useNativeDriver: true,

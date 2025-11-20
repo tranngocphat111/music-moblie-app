@@ -1,5 +1,7 @@
 import { COLORS } from "@/constants/Colors";
 import { useAudio } from "@/contexts/AudioContext";
+import { useAuth } from "@/contexts/AuthContext";
+import { API_URL } from "@/constants/Api";
 import { Ionicons } from "@expo/vector-icons";
 import { useState, useEffect, useRef } from "react";
 import { Image, StyleSheet, Text, TouchableOpacity, View, Animated, Easing } from "react-native";
@@ -93,6 +95,8 @@ const NowPlayingBar: React.FC = () => {
   const insets = useSafeAreaInsets();
   const TAB_BAR_HEIGHT = 80;
   const [isModalVisible, setIsModalVisible] = useState(false);
+  const [isFavorite, setIsFavorite] = useState(false);
+  const { user } = useAuth();
   
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const slideAnim = useRef(new Animated.Value(50)).current;
@@ -116,6 +120,69 @@ const NowPlayingBar: React.FC = () => {
     currentIndex,
     jumpToQueueItem,
   } = useAudio();
+
+  // Load favorite status when song changes
+  useEffect(() => {
+    const loadFavoriteStatus = async () => {
+      if (!currentSong?.song_id || !user?.email) {
+        setIsFavorite(false);
+        return;
+      }
+
+      try {
+        const res = await fetch(`${API_URL}/users/${encodeURIComponent(user.email)}/favorites`);
+        if (res.ok) {
+          const data = await res.json();
+          const currentSongIdNum = Number(currentSong.song_id);
+          const exists = Array.isArray(data) && data.some((s: any) => {
+            if (!s || s.song_id == null) return false;
+            return Number(s.song_id) === currentSongIdNum;
+          });
+          setIsFavorite(Boolean(exists));
+        }
+      } catch (err) {
+        setIsFavorite(false);
+      }
+    };
+
+    loadFavoriteStatus();
+  }, [currentSong?.song_id, user?.email]);
+
+  // Create a ref to store the reload function that can be called from SongOptionsMenu
+  const reloadFavoriteRef = useRef<(() => void) | null>(null);
+  
+  // Store reload function in ref so it can be accessed from SongOptionsMenu
+  useEffect(() => {
+    reloadFavoriteRef.current = async () => {
+      if (!currentSong?.song_id || !user?.email) return;
+      
+      try {
+        const res = await fetch(`${API_URL}/users/${encodeURIComponent(user.email!)}/favorites`);
+        if (res.ok) {
+          const data = await res.json();
+          const currentSongIdNum = Number(currentSong.song_id);
+          const exists = Array.isArray(data) && data.some((s: any) => {
+            if (!s || s.song_id == null) return false;
+            return Number(s.song_id) === currentSongIdNum;
+          });
+          setIsFavorite(Boolean(exists));
+        }
+      } catch (err) {
+        // Ignore errors
+      }
+    };
+  }, [currentSong?.song_id, user?.email]);
+  
+  // Expose reload function globally so SongOptionsMenu can call it
+  useEffect(() => {
+    (global as any).reloadNowPlayingBarFavorite = () => {
+      reloadFavoriteRef.current?.();
+    };
+    
+    return () => {
+      delete (global as any).reloadNowPlayingBarFavorite;
+    };
+  }, []);
 
   // Beautiful gradient colors (Spotify-inspired)
   const gradientColors = ["#1DB954", "#14833B", "#0d5c29"];
@@ -256,6 +323,10 @@ const NowPlayingBar: React.FC = () => {
           isShuffleOn={isShuffleOn}
           queue={queue}
           currentIndex={currentIndex}
+          initialIsFavorite={isFavorite}
+          onFavoriteChange={(newFavoriteStatus) => {
+            setIsFavorite(newFavoriteStatus);
+          }}
           onClose={() => setIsModalVisible(false)}
           onSeekStart={() => {}}
           onSeekComplete={(position) => seekTo(position)}
