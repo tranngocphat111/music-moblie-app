@@ -11,14 +11,21 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import { FontAwesome } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useGoogleAuth } from "@/hooks/useFirebaseSocialAuth";
+import { useGoogleAuth } from "@/hooks/useGoogleAuth";
 
 export default function SocialAuth() {
   const router = useRouter();
-  const { promptAsync, loading, user, error } = useGoogleAuth();
+  const { user, loading, error, signInWithGoogle } = useGoogleAuth();
+
+  console.log("🎨 SocialAuth Component State:", {
+    loading,
+    hasUser: !!user,
+    hasError: !!error,
+  });
 
   React.useEffect(() => {
     if (user) {
+      console.log("✅ User authenticated successfully:", user.email);
       Alert.alert(
         "Đăng nhập thành công! ✅",
         `Xin chào ${user.displayName || user.email}`,
@@ -34,6 +41,7 @@ export default function SocialAuth() {
       );
     }
     if (error) {
+      console.error("❌ Authentication error:", error);
       Alert.alert("Lỗi đăng nhập", error);
     }
   }, [user, error]);
@@ -49,7 +57,14 @@ export default function SocialAuth() {
 
       {/* Google Sign In Button */}
       <TouchableOpacity
-        onPress={() => promptAsync()}
+        onPress={async () => {
+          console.log("\n🔘 ===== GOOGLE SIGN-IN BUTTON CLICKED =====\n");
+          try {
+            await signInWithGoogle();
+          } catch (err) {
+            console.error("❌ Sign-in failed:", err);
+          }
+        }}
         disabled={loading}
         activeOpacity={0.8}
       >

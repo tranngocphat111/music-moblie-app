@@ -4,7 +4,8 @@ require("dotenv").config();
 const User = require("../models/User"); // <-- 1. Import model
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
-const authenticateToken = require("../middleware/auth");
+const { authenticateToken } = require("../middleware/auth");
+const { OAuth2Client } = require("google-auth-library");
 const {
   sendResetPasswordEmail,
   sendWelcomeEmail,
@@ -13,6 +14,9 @@ const {
 const JWT_SECRET = process.env.JWT_SECRET;
 const REFRESH_TOKEN_SECRET =
   process.env.REFRESH_TOKEN_SECRET || JWT_SECRET + "_refresh";
+
+// Initialize Google OAuth Client
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 // Helper function to find user by user_id or email
 const findUserByIdentifier = async (identifier) => {
@@ -180,6 +184,35 @@ router.post("/social-auth", async (req, res) => {
       return res.status(400).json({
         message: "Missing required fields: provider, providerId, email",
       });
+    }
+
+    // Verify Google Token if provider is Google
+    if (provider === "google" && accessToken) {
+      try {
+        const ticket = await googleClient.verifyIdToken({
+          idToken: accessToken,
+          audience: process.env.GOOGLE_CLIENT_ID,
+        });
+        const payload = ticket.getPayload();
+
+        // Verify token matches user data
+        if (payload.sub !== providerId || payload.email !== email) {
+          return res.status(401).json({
+            message: "Google token verification failed: data mismatch",
+          });
+        }
+
+        console.log("✅ Google token verified successfully:", {
+          email: payload.email,
+          name: payload.name,
+        });
+      } catch (verifyError) {
+        console.error("❌ Google token verification failed:", verifyError);
+        return res.status(401).json({
+          message: "Invalid Google token",
+          error: verifyError.message,
+        });
+      }
     }
 
     // Check if user exists with this email

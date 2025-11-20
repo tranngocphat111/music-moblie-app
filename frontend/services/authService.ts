@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { API_URL } from "@/constants/Api";
+import apiClient, { makeAuthenticatedRequest } from "./apiClient";
 
 export interface User {
   _id: string;
@@ -179,20 +180,10 @@ export const signUp = async (
  */
 export const fetchUserProfile = async (token: string): Promise<User> => {
   try {
-    const response = await fetch(`${API_URL}/users/me`, {
+    return await makeAuthenticatedRequest<User>({
       method: "GET",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
+      url: "/users/me",
     });
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      handleApiError(response, errorData, "Lấy thông tin người dùng");
-    }
-
-    return response.json();
   } catch (error) {
     if (error instanceof TypeError && error.message.includes("fetch")) {
       throw new Error("Không thể kết nối đến server. Kiểm tra kết nối mạng");
@@ -209,21 +200,11 @@ export const updateProfile = async (
   data: UpdateProfileData
 ): Promise<User> => {
   try {
-    const response = await fetch(`${API_URL}/users/profile`, {
+    const updatedUser = await makeAuthenticatedRequest<User>({
       method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(data),
+      url: "/users/profile",
+      data,
     });
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      handleApiError(response, errorData, "Cập nhật thông tin");
-    }
-
-    const updatedUser = await response.json();
 
     // Update local storage
     await AsyncStorage.setItem(USER_DATA_KEY, JSON.stringify(updatedUser));
@@ -245,21 +226,11 @@ export const changePassword = async (
   data: ChangePasswordData
 ): Promise<{ message: string }> => {
   try {
-    const response = await fetch(`${API_URL}/users/change-password`, {
+    return await makeAuthenticatedRequest<{ message: string }>({
       method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(data),
+      url: "/users/change-password",
+      data,
     });
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      handleApiError(response, errorData, "Đổi mật khẩu");
-    }
-
-    return response.json();
   } catch (error) {
     if (error instanceof TypeError && error.message.includes("fetch")) {
       throw new Error("Không thể kết nối đến server. Kiểm tra kết nối mạng");

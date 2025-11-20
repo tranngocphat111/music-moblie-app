@@ -4,7 +4,7 @@
     "slug": "music-moblie-app",
     "version": "1.0.0",
     "orientation": "portrait",
-    "scheme": "musicmobileapp",
+    "scheme": "music-moblie-app",
     "owner": "thinh22691361",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -13,7 +13,6 @@
       "bundleIdentifier": "com.sptunes.musicmobileapp",
       "supportsTablet": true
     },
-
     "android": {
       "package": "com.sptunes.musicmobileapp",
       "intentFilters": [
@@ -21,7 +20,7 @@
           "action": "VIEW",
           "data": [
             {
-              "scheme": "musicmobileapp",
+              "scheme": "music-moblie-app",
               "host": "redirect"
             }
           ],
@@ -29,17 +28,15 @@
         }
       ]
     },
-
     "web": {
       "output": "static"
     },
-
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash-icon.png",
+          "image": "./assets/images/logo.png",
           "imageWidth": 200,
           "resizeMode": "contain",
           "backgroundColor": "#ffffff",
@@ -48,12 +45,23 @@
           }
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-web-browser",
+        {
+          "preferReaderMode": false
+        }
+      ]
     ],
-
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "3abd1a3f-eebf-4470-a8d8-898506382905"
+      }
     }
   }
 }
