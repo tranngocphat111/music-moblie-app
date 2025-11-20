@@ -339,11 +339,7 @@ export function QueueList({
   return (
     <View style={styles.container}>
       <Animated.View style={[styles.header, { opacity: headerFadeAnim }]}>
-        <Ionicons name="list" size={28} color="#1DB954" style={styles.headerIcon} />
-        <Text style={styles.headerTitle}>Queue</Text>
-        <View style={styles.headerBadge}>
-          <Text style={styles.headerBadgeText}>{queue.length}</Text>
-        </View>
+        <Text style={styles.headerTitle}>WaitList</Text>
       </Animated.View>
 
       {queue.length > 0 ? (
@@ -394,34 +390,19 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
   },
   header: {
-    flexDirection: "row",
+    width: "100%",
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 20,
+    paddingVertical: 16,
     paddingBottom: 20,
-    gap: 10,
-  },
-  headerIcon: {
-    marginRight: -5,
   },
   headerTitle: {
     fontSize: 20,
     fontWeight: "700",
     color: "#FFFFFF",
-    letterSpacing: 0.5,
-  },
-  headerBadge: {
-    backgroundColor: "#1DB954",
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    minWidth: 32,
-    alignItems: "center",
-  },
-  headerBadgeText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#000000",
+    textAlign: "center",
+    width: "100%",
   },
   scrollView: {
     flex: 1,

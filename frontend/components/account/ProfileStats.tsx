@@ -103,13 +103,6 @@ export default function ProfileStats() {
     try {
       setLoading(true);
 
-      console.log("=== ProfileStats Debug ===");
-      console.log("User email:", user.email);
-      console.log(
-        "Fetching URL:",
-        `${API_URL}/users/${encodeURIComponent(user.email)}/playlists`
-      );
-
       // Fetch data from all endpoints in parallel
       // Note: Backend uses email as user identifier for these endpoints
       const [playlistsRes, favoritesRes, historyRes] = await Promise.all([
@@ -127,11 +120,6 @@ export default function ProfileStats() {
       const playlists = playlistsRes?.ok ? await playlistsRes.json() : [];
       const favorites = favoritesRes?.ok ? await favoritesRes.json() : [];
       const history = historyRes?.ok ? await historyRes.json() : [];
-
-      console.log("Playlists response:", playlists);
-      console.log("Playlists status:", playlistsRes?.status);
-      console.log("Favorites response:", favorites);
-      console.log("History response:", history);
 
       setStats({
         playlists: Array.isArray(playlists) ? playlists.length : 0,

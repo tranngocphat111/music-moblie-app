@@ -337,7 +337,6 @@ export function PlayerModal({
     return (
       <View style={styles.lyricsPageContainer}>
         <View style={styles.lyricsHeaderContainer}>
-          <Ionicons name="musical-notes" size={24} color="#1DB954" style={styles.lyricsIcon} />
           <Text style={styles.lyricsHeader}>Lyrics</Text>
         </View>
         <ScrollView
@@ -621,21 +620,18 @@ const styles = StyleSheet.create({
     paddingTop: height * 0.024,
   },
   lyricsHeaderContainer: {
-    flexDirection: "row",
+    width: "100%",
     alignItems: "center",
     justifyContent: "center",
-    gap: 10,
     marginTop: height * 0.024,
     marginBottom: height * 0.024,
-  },
-  lyricsIcon: {
-    marginRight: -5,
   },
   lyricsHeader: {
     fontSize: 20,
     fontWeight: "700",
     color: "#FFFFFF",
-    letterSpacing: 0.5,
+    textAlign: "center",
+    width: "100%",
   },
   lyricsScrollView: {
     width: "100%",
