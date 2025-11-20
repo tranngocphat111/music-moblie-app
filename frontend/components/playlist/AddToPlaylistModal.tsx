@@ -335,6 +335,7 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
             onChangeText={setSearchQuery}
           />
         </View>
+        {/* Create Playlist */}
 
         {isCreating ? (
           <View style={styles.createForm}>
