@@ -637,14 +637,20 @@ router.post("/:userId/favorites", async (req, res) => {
 
     const { song_id, title, image_url, artist, duration, audio_url } = req.body;
 
-    // Check if song already in favorites
-    const exists = user.favorite_songs.some((s) => s.song_id === song_id);
+    // Ensure song_id is a number for consistent comparison
+    const songIdNum = parseInt(song_id);
+    
+    // Check if song already in favorites (compare as numbers)
+    const exists = user.favorite_songs.some((s) => {
+      const favSongIdNum = parseInt(s.song_id);
+      return favSongIdNum === songIdNum;
+    });
     if (exists) {
       return res.status(400).json({ message: "Song already in favorites" });
     }
 
     user.favorite_songs.push({
-      song_id,
+      song_id: songIdNum,
       title,
       image_url,
       artist,
@@ -667,9 +673,13 @@ router.delete("/:userId/favorites/:songId", async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
-    user.favorite_songs = user.favorite_songs.filter(
-      (s) => s.song_id !== parseInt(req.params.songId)
-    );
+    const songIdNum = parseInt(req.params.songId);
+    
+    // Filter out the song (compare as numbers for consistency)
+    user.favorite_songs = user.favorite_songs.filter((s) => {
+      const favSongIdNum = parseInt(s.song_id);
+      return favSongIdNum !== songIdNum;
+    });
 
     await user.save();
     res.json(user.favorite_songs);

@@ -45,7 +45,9 @@ export const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
         if (!res.ok) return;
         const data = await res.json();
         if (!mounted) return;
-        const exists = Array.isArray(data) && data.some((s: any) => s.song_id === song.song_id);
+        // Compare song_id as numbers to handle type mismatch
+        const songIdNum = parseInt(String(song.song_id));
+        const exists = Array.isArray(data) && data.some((s: any) => parseInt(String(s.song_id)) === songIdNum);
         setIsFavorite(Boolean(exists));
       } catch (err) {
         console.error("Failed to load favorite status", err);
@@ -95,61 +97,70 @@ export const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
 
   const handleToggleFavorite = async () => {
     if (!userEmail || !song) return;
+    
+    // Optimistic update - update UI immediately
+    const previousFavorite = isFavorite;
+    setIsFavorite(!isFavorite);
+    
     try {
-      // Check current status via API (optimistic would be possible but keep sync)
-      const favRes = await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/favorites`);
-      if (!favRes.ok) {
-        // If we can't fetch, try to toggle by attempting POST then DELETE fallback
-        // Build song payload
-        const songData = {
-          song_id: song.song_id,
-          title: song.title,
-          image_url: song.image_url,
-          artist: song.artist?.name ?? (song.artist ?? "Unknown"),
-          duration: song.duration,
-          audio_url: song.audio_url,
-        };
-        const post = await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/favorites`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(songData),
-        });
-        if (post.ok) {
-          setIsFavorite(true);
-          return;
+      const songData = {
+        song_id: song.song_id,
+        title: song.title,
+        image_url: song.image_url,
+        artist: song.artist?.name ?? (song.artist ?? "Unknown"),
+        duration: song.duration,
+        audio_url: song.audio_url,
+      };
+
+      if (previousFavorite) {
+        // Remove from favorites
+        const res = await fetch(
+          `${API_URL}/users/${encodeURIComponent(userEmail)}/favorites/${song.song_id}`,
+          { method: "DELETE" }
+        );
+        if (!res.ok) {
+          const errorText = await res.text();
+          console.error("Failed to remove favorite:", res.status, errorText);
+          // Rollback on error
+          setIsFavorite(previousFavorite);
         }
-        // try delete
-        await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/favorites/${song.song_id}`, { method: "DELETE" });
-        setIsFavorite(false);
-        return;
-      }
-
-      const favData = await favRes.json();
-      const exists = Array.isArray(favData) && favData.some((s: any) => s.song_id === song.song_id);
-
-      if (exists) {
-        // remove
-        const del = await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/favorites/${song.song_id}`, { method: "DELETE" });
-        if (del.ok) setIsFavorite(false);
+        // No need to reload - DELETE response already confirms the state
       } else {
-        // add
-        const songData = {
-          song_id: song.song_id,
-          title: song.title,
-          image_url: song.image_url,
-          artist: song.artist?.name ?? (song.artist ?? "Unknown"),
-          duration: song.duration,
-          audio_url: song.audio_url,
-        };
-        const post = await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/favorites`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(songData),
-        });
-        if (post.ok) setIsFavorite(true);
+        // Add to favorites
+        const res = await fetch(
+          `${API_URL}/users/${encodeURIComponent(userEmail)}/favorites`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(songData),
+          }
+        );
+        if (!res.ok) {
+          const errorText = await res.text();
+          console.error("Failed to add favorite:", res.status, errorText);
+          // If 400, it means already in favorites - reload to sync
+          if (res.status === 400) {
+            const favRes = await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/favorites`);
+            if (favRes.ok) {
+              const data = await favRes.json();
+              const songIdNum = parseInt(String(song.song_id));
+              const exists = Array.isArray(data) && data.some((s: any) => {
+                const favSongIdNum = parseInt(String(s.song_id));
+                return favSongIdNum === songIdNum;
+              });
+              setIsFavorite(Boolean(exists));
+            }
+          } else {
+            // Rollback on other errors
+            setIsFavorite(previousFavorite);
+          }
+        }
+        // No need to reload - POST response already confirms the state
       }
     } catch (err) {
-      console.error("Failed to toggle favorite", err);
+      console.error("Error toggling favorite:", err);
+      // Rollback on error
+      setIsFavorite(previousFavorite);
     }
   };
 

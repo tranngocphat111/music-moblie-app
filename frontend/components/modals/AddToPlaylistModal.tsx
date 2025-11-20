@@ -102,7 +102,9 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
       const favResponse = await fetch(favUrl);
       if (favResponse.ok) {
         const favorites = await favResponse.json();
-        const isInFavorites = favorites.some((s: any) => s.song_id === song.song_id);
+        // Compare song_id as numbers to handle type mismatch
+        const songIdNum = parseInt(String(song.song_id));
+        const isInFavorites = Array.isArray(favorites) && favorites.some((s: any) => parseInt(String(s.song_id)) === songIdNum);
         setIsFavorite(isInFavorites);
         setInitialFavorite(isInFavorites);
       }
