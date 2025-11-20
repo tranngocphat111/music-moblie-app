@@ -529,6 +529,19 @@ router.post("/:userId/playlists", async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
+    const playlistName = req.body.name?.trim();
+    if (!playlistName) {
+      return res.status(400).json({ message: "Playlist name is required" });
+    }
+
+    // Check for duplicate name (case-insensitive)
+    const duplicate = user.playlists.find(
+      (p) => p.name.toLowerCase() === playlistName.toLowerCase()
+    );
+    if (duplicate) {
+      return res.status(400).json({ message: "Playlist name already exists" });
+    }
+
     const newPlaylistId =
       user.playlists.length > 0
         ? Math.max(...user.playlists.map((p) => p.playlist_id)) + 1
@@ -536,7 +549,7 @@ router.post("/:userId/playlists", async (req, res) => {
 
     const newPlaylist = {
       playlist_id: newPlaylistId,
-      name: req.body.name,
+      name: playlistName,
       description: req.body.description || "",
       image_url: req.body.image_url || "https://via.placeholder.com/300",
       created_at: new Date(),
@@ -627,14 +640,24 @@ router.delete("/:userId/playlists/:playlistId", async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
+    const playlistId = parseInt(req.params.playlistId);
+    const playlistExists = user.playlists.some(
+      (p) => p.playlist_id === playlistId
+    );
+
+    if (!playlistExists) {
+      return res.status(404).json({ message: "Playlist not found" });
+    }
+
     user.playlists = user.playlists.filter(
-      (p) => p.playlist_id !== parseInt(req.params.playlistId)
+      (p) => p.playlist_id !== playlistId
     );
 
     await user.save();
-    res.json({ message: "Playlist deleted" });
+    res.status(200).json({ message: "Playlist deleted successfully" });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    console.error("Error deleting playlist:", err);
+    res.status(500).json({ message: err.message || "Failed to delete playlist" });
   }
 });
 
