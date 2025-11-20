@@ -195,12 +195,51 @@ router.post("/", async (req, res) => {
     let albums = [];
     
     if (!isGreeting) {
-      // Tìm kiếm cơ bản
-      [songs, artists, albums] = await Promise.all([
-        searchSongs(message),
-        searchArtists(message),
-        searchAlbums(message),
-      ]);
+      // Loại bỏ các từ không cần thiết để tìm kiếm chính xác hơn
+      const cleanQuery = message
+        .replace(/(phát|bật|mở|cho.*nghe|muốn nghe|bài hát|bài|song|nhạc|music)/gi, " ")
+        .replace(/(tìm|search|find)/gi, " ")
+        .replace(/(album|ca sĩ|nghệ sĩ|artist|singer)/gi, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      
+      // Tìm kiếm với cả message gốc và query đã clean (nếu clean query có nội dung)
+      const queriesToSearch = [];
+      queriesToSearch.push(message); // Luôn tìm với message gốc
+      if (cleanQuery && cleanQuery.length > 0 && cleanQuery !== message) {
+        queriesToSearch.push(cleanQuery);
+      }
+      
+      // Tìm kiếm với tất cả các query
+      const allSearchResults = await Promise.all(
+        queriesToSearch.flatMap(query => [
+          searchSongs(query),
+          searchArtists(query),
+          searchAlbums(query),
+        ])
+      );
+      
+      // Gộp kết quả từ tất cả queries
+      const allSongs = [];
+      const allArtists = [];
+      const allAlbums = [];
+      
+      for (let i = 0; i < allSearchResults.length; i += 3) {
+        allSongs.push(...allSearchResults[i]);
+        allArtists.push(...allSearchResults[i + 1]);
+        allAlbums.push(...allSearchResults[i + 2]);
+      }
+      
+      // Remove duplicates
+      songs = allSongs.filter((song, index, self) =>
+        index === self.findIndex((s) => s.song_id === song.song_id)
+      );
+      artists = allArtists.filter((artist, index, self) =>
+        index === self.findIndex((a) => a.artist_id === artist.artist_id)
+      );
+      albums = allAlbums.filter((album, index, self) =>
+        index === self.findIndex((a) => a.album_id === album.album_id)
+      );
       
       // Nếu hỏi về ca sĩ/nghệ sĩ nhưng không tìm thấy, thử tìm lại với từ khóa đơn giản hơn
       if (artists.length === 0 && (lowerMessage.includes("ca sĩ") || lowerMessage.includes("nghệ sĩ") || lowerMessage.includes("artist") || lowerMessage.includes("singer"))) {
