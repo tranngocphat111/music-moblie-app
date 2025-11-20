@@ -45,11 +45,11 @@ export function SongList({
               <Text style={styles.artist}>{artistName}</Text>
             </View>
 
-            {selectedSong?.song_id === item.song_id && isPlaying && (
+            {selectedSong?.song_id === item.song_id && (
               <Ionicons
-                name="volume-medium-outline"
+                name={isPlaying ? "pause" : "play"}
                 size={24}
-                color="#9DFE00"
+                color="#1DB954"
               />
             )}
           </TouchableOpacity>

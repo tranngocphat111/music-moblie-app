@@ -33,7 +33,7 @@ const ResultItem = ({
     </View>
     {isCurrentSong && result.type === 'song' && (
       <Ionicons 
-        name={isPlaying ? "volume-high" : "pause"} 
+        name={isPlaying ? "pause" : "play"} 
         size={20} 
         color="#1DB954" 
       />

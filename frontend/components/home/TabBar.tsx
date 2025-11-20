@@ -80,7 +80,14 @@ const TabBar: React.FC = () => {
   const isHomeActive = pathname.includes("/home");
   const isSearchActive = pathname.includes("/search");
   const isPlaylistsActive = pathname.includes('/playlists');
-  const isAccountActive = pathname.includes('/account');
+  // Check for account routes - expo-router uses (account) for grouped routes
+  // Include settings screen as it's part of account section
+  const isAccountActive = pathname === '/' || 
+    pathname.includes('/(account)') || 
+    pathname.includes('/account') ||
+    pathname.includes('/settings') ||
+    pathname === '/(account)' ||
+    pathname === '/(account)/';
 
   return (
     <View
@@ -106,7 +113,7 @@ const TabBar: React.FC = () => {
       />
       <TabItem
         icon="musical-notes"
-        label="Playlists"
+        label="Library"
         route="/playlists"
         isActive={isPlaylistsActive}
       />

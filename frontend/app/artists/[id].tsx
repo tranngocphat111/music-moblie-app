@@ -26,7 +26,7 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 const HEADER_HEIGHT = SCREEN_HEIGHT * 0.45;
 
 // Animated Song Item Component
-const ArtistSongItem = React.memo(({ song, index, isCurrentSong, onPress }: any) => {
+const ArtistSongItem = React.memo(({ song, index, isCurrentSong, isPlaying, onPress }: any) => {
   // Start with visible state instead of 0 to show immediately
   const fadeAnim = useRef(new Animated.Value(1)).current;
   const slideAnim = useRef(new Animated.Value(0)).current;
@@ -153,7 +153,11 @@ const ArtistSongItem = React.memo(({ song, index, isCurrentSong, onPress }: any)
           />
           {isCurrentSong && (
             <View style={styles.playingIndicator}>
-              <Ionicons name="volume-high" size={16} color="#1DB954" />
+              <Ionicons 
+                name={isPlaying ? "pause" : "play"} 
+                size={16} 
+                color="#1DB954" 
+              />
             </View>
           )}
         </Animated.View>
@@ -646,6 +650,7 @@ const ArtistDetailScreen: React.FC = () => {
                 song={song}
                 index={index}
                 isCurrentSong={audio.currentSong?.song_id === song.song_id}
+                isPlaying={audio.currentSong?.song_id === song.song_id && audio.isPlaying}
                 onPress={async () => {
                   try {
                     await audio.playSong(song, index, artist.songs);

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
   Alert,
   Animated,
   Easing,
+  RefreshControl,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -226,6 +227,7 @@ export default function PlaylistsScreen() {
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [favorites, setFavorites] = useState<FavoriteSong[]>([]);
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const { user } = useAuth();
   const audio = useAudio();
   const { songsMap } = useSongsCatalog(); // Use shared catalog context
@@ -262,7 +264,7 @@ export default function PlaylistsScreen() {
 
   // Loading rotation animation
   useEffect(() => {
-    if (loading) {
+    if (loading || refreshing) {
       Animated.loop(
         Animated.timing(loadingRotation, {
           toValue: 1,
@@ -274,7 +276,7 @@ export default function PlaylistsScreen() {
     } else {
       loadingRotation.setValue(0);
     }
-  }, [loading]);
+  }, [loading, refreshing]);
 
   useEffect(() => {
     if (user?.email && Object.keys(songsMap).length > 0) {
@@ -282,11 +284,15 @@ export default function PlaylistsScreen() {
     }
   }, [user?.email, activeTab, songsMap]);
 
-  const loadData = async () => {
+  const loadData = async (isRefresh = false) => {
     if (!user?.email) return;
 
     try {
-      setLoading(true);
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
       if (activeTab === "playlists") {
         const response = await fetch(
           `${API_URL}/users/${encodeURIComponent(user.email)}/playlists`
@@ -361,8 +367,13 @@ export default function PlaylistsScreen() {
       // Silently fail
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
+
+  const onRefresh = useCallback(() => {
+    loadData(true);
+  }, []);
 
   const handleDeletePlaylist = async (playlistId: number) => {
     Alert.alert(
@@ -552,6 +563,25 @@ export default function PlaylistsScreen() {
     outputRange: ["0deg", "360deg"],
   });
 
+  // Custom refresh indicator component
+  const renderRefreshIndicator = () => {
+    if (!refreshing) return null;
+    return (
+      <View style={styles.refreshIndicatorContainer}>
+        <Animated.View
+          style={{
+            transform: [{ rotate: spin }],
+          }}
+        >
+          <View style={styles.refreshSpinner}>
+            <Ionicons name="disc" size={40} color="#1DB954" />
+          </View>
+        </Animated.View>
+        <Text style={styles.refreshText}>Refreshing...</Text>
+      </View>
+    );
+  };
+
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
       {/* Animated Header */}
@@ -632,37 +662,69 @@ export default function PlaylistsScreen() {
           <Text style={styles.loadingText}>Loading {activeTab}...</Text>
         </LinearGradient>
       ) : activeTab === "playlists" ? (
-        <FlatList
-          data={playlists}
-          renderItem={renderPlaylistItem}
-          keyExtractor={(item) => item.playlist_id.toString()}
-          contentContainerStyle={styles.listContent}
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Ionicons name="musical-notes-outline" size={80} color="#444" />
-              <Text style={styles.emptyText}>No playlists yet</Text>
-              <Text style={styles.emptySubtext}>
-                Create your first playlist by adding songs!
-              </Text>
-            </View>
-          }
-        />
+        <View style={styles.listWrapper}>
+          {renderRefreshIndicator()}
+          <FlatList
+            data={playlists}
+            renderItem={renderPlaylistItem}
+            keyExtractor={(item) => item.playlist_id.toString()}
+            contentContainerStyle={[
+              styles.listContent,
+              playlists.length === 0 && styles.listContentEmpty,
+            ]}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor="transparent"
+                colors={['transparent']}
+                progressBackgroundColor="transparent"
+              />
+            }
+            ListEmptyComponent={
+              <View style={styles.emptyContainer}>
+                <Ionicons name="musical-notes-outline" size={80} color="#444" />
+                <Text style={styles.emptyText}>No playlists yet</Text>
+                <Text style={styles.emptySubtext}>
+                  Create your first playlist by adding songs!
+                </Text>
+              </View>
+            }
+          />
+        </View>
       ) : (
-        <FlatList
-          data={favorites}
-          renderItem={({ item, index }) => renderFavoriteItem({ item, index })}
-          keyExtractor={(item) => item.song_id}
-          contentContainerStyle={styles.listContent}
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Ionicons name="heart-outline" size={80} color="#444" />
-              <Text style={styles.emptyText}>No favorites yet</Text>
-              <Text style={styles.emptySubtext}>
-                Add songs to your favorites to see them here!
-              </Text>
-            </View>
-          }
-        />
+        <View style={styles.listWrapper}>
+          {renderRefreshIndicator()}
+          <FlatList
+            data={favorites}
+            renderItem={({ item, index }) => renderFavoriteItem({ item, index })}
+            keyExtractor={(item) => item.song_id}
+            contentContainerStyle={[
+              styles.listContent,
+              favorites.length === 0 && styles.listContentEmpty,
+            ]}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor="transparent"
+                colors={['transparent']}
+                progressBackgroundColor="transparent"
+              />
+            }
+            ListEmptyComponent={
+              <View style={styles.emptyContainer}>
+                <Ionicons name="heart-outline" size={80} color="#444" />
+                <Text style={styles.emptyText}>No favorites yet</Text>
+                <Text style={styles.emptySubtext}>
+                  Add songs to your favorites to see them here!
+                </Text>
+              </View>
+            }
+          />
+        </View>
       )}
 
       <View style={{ position: "absolute", bottom: 0, left: 0, right: 0 }}>
@@ -737,9 +799,18 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     marginTop: 8,
   },
+  listWrapper: {
+    flex: 1,
+    position: 'relative',
+  },
   listContent: {
     paddingBottom: 100,
     flexGrow: 1,
+  },
+  listContentEmpty: {
+    flex: 1,
+    justifyContent: 'center',
+    minHeight: 400,
   },
   playlistCard: {
     flexDirection: "row",
@@ -913,10 +984,37 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   emptyContainer: {
-    flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    paddingTop: 100,
+    paddingVertical: 60,
+  },
+  refreshIndicatorContainer: {
+    position: 'absolute',
+    top: 20,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    zIndex: 10,
+    backgroundColor: 'transparent',
+  },
+  refreshSpinner: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: "rgba(29, 185, 84, 0.1)",
+    justifyContent: "center",
+    alignItems: "center",
+    shadowColor: "#1DB954",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.5,
+    shadowRadius: 12,
+    elevation: 10,
+  },
+  refreshText: {
+    fontSize: 14,
+    color: "#1DB954",
+    fontWeight: "600",
+    marginTop: 8,
   },
   emptyText: {
     fontSize: 20,

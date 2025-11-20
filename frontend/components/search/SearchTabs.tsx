@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 
 const SearchTabs = ({ activeTab, setActiveTab }: SearchTabsProps) => {
-  const tabs: TabType[] = ["all", "artist", "album", "song", "playlist"];
+  const tabs: TabType[] = ["all", "artist", "album", "song"];
   const scrollViewRef = useRef<ScrollView>(null);
   const underlinePosition = useRef(new Animated.Value(0)).current;
   const underlineWidth = useRef(new Animated.Value(50)).current;

@@ -25,7 +25,7 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 const HEADER_HEIGHT = SCREEN_HEIGHT * 0.45;
 
 // Animated Song Item Component
-const AlbumSongItem = React.memo(({ song, index, isCurrentSong, onPress }: any) => {
+const AlbumSongItem = React.memo(({ song, index, isCurrentSong, isPlaying, onPress }: any) => {
   // Start with visible state instead of 0 to show immediately
   const fadeAnim = useRef(new Animated.Value(1)).current;
   const slideAnim = useRef(new Animated.Value(0)).current;
@@ -158,7 +158,11 @@ const AlbumSongItem = React.memo(({ song, index, isCurrentSong, onPress }: any) 
           />
           {isCurrentSong && (
             <View style={styles.playingIndicator}>
-              <Ionicons name="volume-high" size={16} color="#1DB954" />
+              <Ionicons 
+                name={isPlaying ? "pause" : "play"} 
+                size={16} 
+                color="#1DB954" 
+              />
             </View>
           )}
         </Animated.View>
@@ -393,26 +397,59 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
+    position: "relative",
   },
-  loadingSpinner: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: "rgba(29, 185, 84, 0.1)",
+  loadingGlowRing: {
+    position: "absolute",
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: "#1DB954",
+    opacity: 0.2,
+  },
+  loadingSpinnerGradient: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
     justifyContent: "center",
     alignItems: "center",
-    marginBottom: 20,
     shadowColor: "#1DB954",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.5,
-    shadowRadius: 12,
-    elevation: 10,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8,
+    shadowRadius: 20,
+    elevation: 15,
+  },
+  loadingSpinner: {
+    width: 90,
+    height: 90,
+    borderRadius: 45,
+    backgroundColor: "rgba(0, 0, 0, 0.3)",
+    justifyContent: "center",
+    alignItems: "center",
+    borderWidth: 2,
+    borderColor: "rgba(255, 255, 255, 0.1)",
+  },
+  loadingDotsContainer: {
+    marginTop: 24,
+    marginBottom: 12,
+  },
+  loadingDots: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  loadingDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#1DB954",
   },
   loadingText: {
     fontSize: 16,
     color: "#b3b3b3",
     fontWeight: "600",
-    marginTop: 8,
+    letterSpacing: 0.5,
   },
   errorContainer: {
     flex: 1,
@@ -435,6 +472,12 @@ const AlbumDetailScreen: React.FC = () => {
   const scrollY = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const loadingRotation = useRef(new Animated.Value(0)).current;
+  const loadingPulse = useRef(new Animated.Value(1)).current;
+  const loadingGlow = useRef(new Animated.Value(0)).current;
+  const loadingTextFade = useRef(new Animated.Value(0)).current;
+  const dot1Anim = useRef(new Animated.Value(0.4)).current;
+  const dot2Anim = useRef(new Animated.Value(0.4)).current;
+  const dot3Anim = useRef(new Animated.Value(0.4)).current;
 
   // Start fade-in animation when component mounts
   React.useEffect(() => {
@@ -447,19 +490,98 @@ const AlbumDetailScreen: React.FC = () => {
     }
   }, [album]);
 
-  // Loading rotation animation
+  // Loading animations
   React.useEffect(() => {
     if (loading) {
+      // Rotation animation
       Animated.loop(
         Animated.timing(loadingRotation, {
           toValue: 1,
-          duration: 1000,
+          duration: 2000,
           easing: Easing.linear,
           useNativeDriver: true,
         })
       ).start();
+
+      // Pulse animation
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(loadingPulse, {
+            toValue: 1.15,
+            duration: 1000,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+          Animated.timing(loadingPulse, {
+            toValue: 1,
+            duration: 1000,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+        ])
+      ).start();
+
+      // Glow animation
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(loadingGlow, {
+            toValue: 1,
+            duration: 1500,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+          Animated.timing(loadingGlow, {
+            toValue: 0,
+            duration: 1500,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+        ])
+      ).start();
+
+      // Text fade animation
+      Animated.sequence([
+        Animated.timing(loadingTextFade, {
+          toValue: 1,
+          duration: 500,
+          easing: Easing.out(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ]).start();
+
+      // Dots animation (staggered bounce)
+      const createDotAnimation = (dotAnim: Animated.Value, delay: number) => {
+        return Animated.loop(
+          Animated.sequence([
+            Animated.delay(delay),
+            Animated.timing(dotAnim, {
+              toValue: 1,
+              duration: 400,
+              easing: Easing.out(Easing.ease),
+              useNativeDriver: true,
+            }),
+            Animated.timing(dotAnim, {
+              toValue: 0.4,
+              duration: 400,
+              easing: Easing.in(Easing.ease),
+              useNativeDriver: true,
+            }),
+            Animated.delay(400),
+          ])
+        );
+      };
+
+      createDotAnimation(dot1Anim, 0).start();
+      createDotAnimation(dot2Anim, 200).start();
+      createDotAnimation(dot3Anim, 400).start();
     } else {
       loadingRotation.setValue(0);
+      loadingPulse.setValue(1);
+      loadingGlow.setValue(0);
+      loadingTextFade.setValue(0);
+      dot1Anim.setValue(0.4);
+      dot2Anim.setValue(0.4);
+      dot3Anim.setValue(0.4);
     }
   }, [loading]);
 
@@ -487,27 +609,120 @@ const AlbumDetailScreen: React.FC = () => {
     outputRange: ['0deg', '360deg'],
   });
 
+  const glowOpacity = loadingGlow.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.3, 0.8],
+  });
+
   if (loading) {
     return (
       <SafeAreaView style={styles.safeArea} edges={["top"]}>
         <Stack.Screen options={{ headerShown: false }} />
         <LinearGradient
-          colors={['#1a1a1a', '#121212', '#0a0a0a']}
+          colors={['#1a1a1a', '#121212', '#0a0a0a', '#000000']}
+          locations={[0, 0.3, 0.7, 1]}
           style={styles.gradient}
         >
           <View style={styles.loadingContainer}>
+            {/* Outer glow ring */}
+            <Animated.View
+              style={[
+                styles.loadingGlowRing,
+                {
+                  opacity: glowOpacity,
+                  transform: [{ scale: loadingPulse }],
+                },
+              ]}
+            />
+            
+            {/* Main spinner */}
             <Animated.View
               style={{
-                transform: [{ rotate: spin }],
+                transform: [
+                  { rotate: spin },
+                  { scale: loadingPulse },
+                ],
               }}
             >
-              <View style={styles.loadingSpinner}>
-                <Ionicons name="disc" size={60} color="#1DB954" />
+              <LinearGradient
+                colors={['#1DB954', '#1ed760', '#1DB954']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.loadingSpinnerGradient}
+              >
+                <View style={styles.loadingSpinner}>
+                  <Ionicons name="disc" size={60} color="#FFFFFF" />
+                </View>
+              </LinearGradient>
+            </Animated.View>
+
+            {/* Loading dots animation */}
+            <Animated.View
+              style={[
+                styles.loadingDotsContainer,
+                { opacity: loadingTextFade },
+              ]}
+            >
+              <View style={styles.loadingDots}>
+                <Animated.View
+                  style={[
+                    styles.loadingDot,
+                    {
+                      opacity: dot1Anim,
+                      transform: [
+                        {
+                          scale: dot1Anim.interpolate({
+                            inputRange: [0.4, 1],
+                            outputRange: [0.8, 1.2],
+                          }),
+                        },
+                      ],
+                    },
+                  ]}
+                />
+                <Animated.View
+                  style={[
+                    styles.loadingDot,
+                    {
+                      opacity: dot2Anim,
+                      transform: [
+                        {
+                          scale: dot2Anim.interpolate({
+                            inputRange: [0.4, 1],
+                            outputRange: [0.8, 1.2],
+                          }),
+                        },
+                      ],
+                    },
+                  ]}
+                />
+                <Animated.View
+                  style={[
+                    styles.loadingDot,
+                    {
+                      opacity: dot3Anim,
+                      transform: [
+                        {
+                          scale: dot3Anim.interpolate({
+                            inputRange: [0.4, 1],
+                            outputRange: [0.8, 1.2],
+                          }),
+                        },
+                      ],
+                    },
+                  ]}
+                />
               </View>
             </Animated.View>
-            <Text style={styles.loadingText}>
+
+            <Animated.Text
+              style={[
+                styles.loadingText,
+                { opacity: loadingTextFade },
+              ]}
+            >
               Loading album...
-            </Text>
+            </Animated.Text>
           </View>
         </LinearGradient>
       </SafeAreaView>
@@ -647,6 +862,7 @@ const AlbumDetailScreen: React.FC = () => {
                 song={song}
                 index={index}
                 isCurrentSong={audio.currentSong?.song_id === song.song_id}
+                isPlaying={audio.currentSong?.song_id === song.song_id && audio.isPlaying}
                 onPress={async () => {
                   try {
                     await audio.playSong(song, index, album.songs);

@@ -12,6 +12,9 @@ import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRouter } from "expo-router";
 
+// Avatar mặc định đẹp hơn với gradient và icon
+const DEFAULT_AVATAR_URI = "https://api.dicebear.com/7.x/personas/svg?seed=MusicLover&backgroundColor=1db954&clothingColor=ffffff&hairColor=000000";
+
 const { width } = Dimensions.get("window");
 
 export default function ProfileHeader() {
@@ -19,11 +22,9 @@ export default function ProfileHeader() {
   const router = useRouter();
   const [imageError, setImageError] = useState(false);
 
-  // Avatar mặc định: nhân vật hư cấu thay vì người thật
-  const defaultAvatar =
-    "https://api.dicebear.com/7.x/avataaars/svg?seed=MusicLover";
+  // Avatar mặc định: ảnh đẹp với gradient background
   const avatarUrl =
-    !imageError && user?.avatar_url ? user.avatar_url : defaultAvatar;
+    !imageError && user?.avatar_url ? user.avatar_url : DEFAULT_AVATAR_URI;
   const username = user?.username || "Music Lover";
   const email = user?.email || "user@musicapp.com";
 
@@ -62,11 +63,17 @@ export default function ProfileHeader() {
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
           />
-          <Image
-            source={{ uri: avatarUrl }}
-            style={styles.avatar}
-            onError={() => setImageError(true)}
-          />
+          {!imageError && avatarUrl ? (
+            <Image
+              source={{ uri: avatarUrl }}
+              style={styles.avatar}
+              onError={() => setImageError(true)}
+            />
+          ) : (
+            <View style={styles.avatarPlaceholder}>
+              <Ionicons name="person" size={50} color="#1DB954" />
+            </View>
+          )}
         </View>
 
         {/* User Info */}
@@ -147,7 +154,17 @@ const styles = StyleSheet.create({
     borderRadius: 45,
     borderWidth: 2.5,
     borderColor: "#1DB954",
-    backgroundColor: "rgba(255, 255, 255, 0.05)", // Fallback background
+    backgroundColor: "rgba(29, 185, 84, 0.1)", // Fallback background
+  },
+  avatarPlaceholder: {
+    width: 90,
+    height: 90,
+    borderRadius: 45,
+    borderWidth: 2.5,
+    borderColor: "#1DB954",
+    backgroundColor: "rgba(29, 185, 84, 0.15)",
+    justifyContent: "center",
+    alignItems: "center",
   },
   username: {
     fontSize: 24,

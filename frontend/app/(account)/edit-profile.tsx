@@ -28,9 +28,9 @@ export default function EditProfileScreen() {
   const [imageError, setImageError] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  const defaultAvatar =
-    "https://api.dicebear.com/7.x/avataaars/svg?seed=MusicLover";
-  const displayAvatar = !imageError && avatarUri ? avatarUri : defaultAvatar;
+  // Avatar mặc định đẹp hơn với gradient background
+  const DEFAULT_AVATAR_URI = "https://api.dicebear.com/7.x/personas/svg?seed=MusicLover&backgroundColor=1db954&clothingColor=ffffff&hairColor=000000";
+  const displayAvatar = !imageError && avatarUri ? avatarUri : DEFAULT_AVATAR_URI;
 
   const pickImage = async () => {
     try {
@@ -267,11 +267,17 @@ export default function EditProfileScreen() {
                   colors={["#1DB954", "#1ed760"]}
                   style={styles.avatarGlow}
                 />
-                <Image
-                  source={{ uri: displayAvatar }}
-                  style={styles.avatar}
-                  onError={() => setImageError(true)}
-                />
+                {!imageError && displayAvatar ? (
+                  <Image
+                    source={{ uri: displayAvatar }}
+                    style={styles.avatar}
+                    onError={() => setImageError(true)}
+                  />
+                ) : (
+                  <View style={styles.avatarPlaceholder}>
+                    <Ionicons name="person" size={60} color="#1DB954" />
+                  </View>
+                )}
                 <View style={styles.cameraIconContainer}>
                   <Ionicons name="camera" size={20} color="#fff" />
                 </View>
@@ -423,7 +429,17 @@ const styles = StyleSheet.create({
     borderRadius: 60,
     borderWidth: 3,
     borderColor: "#1DB954",
-    backgroundColor: "rgba(255, 255, 255, 0.05)",
+    backgroundColor: "rgba(29, 185, 84, 0.1)",
+  },
+  avatarPlaceholder: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    borderWidth: 3,
+    borderColor: "#1DB954",
+    backgroundColor: "rgba(29, 185, 84, 0.15)",
+    justifyContent: "center",
+    alignItems: "center",
   },
   cameraIconContainer: {
     position: "absolute",
