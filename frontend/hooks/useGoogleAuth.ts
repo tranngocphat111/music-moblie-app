@@ -29,15 +29,11 @@ export const useGoogleAuth = () => {
   const [error, setError] = useState<string | null>(null);
   const { socialAuth } = useAuth();
 
-  // Configure Google Auth Request
+
   const [request, response, promptAsync] = Google.useAuthRequest({
     iosClientId: GOOGLE_CLIENT_ID_IOS,
     androidClientId: GOOGLE_CLIENT_ID_ANDROID,
-    webClientId: GOOGLE_CLIENT_ID_WEB,
     scopes: ["profile", "email"],
-    redirectUri: makeRedirectUri({
-      scheme: "music-moblie-app", 
-    }),
   });
 
   useEffect(() => {
