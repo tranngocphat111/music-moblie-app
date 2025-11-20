@@ -176,6 +176,7 @@ router.post("/", async (req, res) => {
     const isAlbumRequest = /(album|đĩa)/i.test(message);
     const isArtistRequest = /(nghệ sĩ|ca sĩ|artist|singer)/i.test(message);
     const isPlayRequest = /(mở|bật|play|nghe)/i.test(message);
+    const isSongRequest = /(bài nhạc|bài hát|bai nhac|bai hat|song|track)/i.test(message);
 
     // CASE 1: User hỏi "Album hot", "Album mới" -> Lấy Random Album
     if (isAlbumRequest && isHotOrNew) {
@@ -210,6 +211,10 @@ router.post("/", async (req, res) => {
             // Loại bỏ các từ như "phát", "mở", "bật", "play", "nghe", "chơi" để lấy tên bài hát
             searchQuery = message.replace(/(phát|mở|bật|play|nghe|chơi|phat|mo|bat)\s*/gi, "").trim();
         }
+        if (isSongRequest) {
+            // Loại bỏ các từ như "bài nhạc", "bài hát", "song", "track" để lấy tên bài hát
+            searchQuery = message.replace(/(bài nhạc|bài hát|bai nhac|bai hat|song|track)\s*/gi, "").trim();
+        }
         if (isArtistRequest) {
             // Loại bỏ các từ như "ca sĩ", "nghệ sĩ", "artist", "singer" để lấy tên thật
             searchQuery = message.replace(/(ca sĩ|nghệ sĩ|artist|singer|ca si|nghe si)\s*/gi, "").trim();
@@ -238,12 +243,17 @@ router.post("/", async (req, res) => {
                     searchAlbums(searchQuery)
                 ]);
             }
-            // Nếu tìm ca sĩ, tìm cả ca sĩ và bài hát
+            // Nếu tìm ca sĩ, tìm cả ca sĩ, bài hát và album
             else if (isArtistRequest) {
-                [s, a] = await Promise.all([
+                [s, a, al] = await Promise.all([
                     searchSongs(searchQuery),
-                    searchArtists(searchQuery)
+                    searchArtists(searchQuery),
+                    searchAlbums(searchQuery)
                 ]);
+            }
+            // Nếu tìm bài hát (bài nhạc, bài hát), chỉ tìm bài hát
+            else if (isSongRequest) {
+                s = await searchSongs(searchQuery);
             }
             // Nếu tìm thông thường, tìm tất cả
             else {
@@ -256,13 +266,25 @@ router.post("/", async (req, res) => {
         }
         songs = s; artists = a; albums = al;
 
-        // 4.3 Ưu tiên: Nếu tìm thấy Artist và user đang tìm ca sĩ, lấy songs của artist đó theo artist_id
+        // 4.3 Ưu tiên: Nếu tìm thấy Artist và user đang tìm ca sĩ, lấy songs và albums của artist đó theo artist_id
         if (isArtistRequest && artists.length > 0) {
             // Lấy songs của tất cả artists tìm được
             const artistSongs = [];
+            const artistAlbums = [];
             for (const art of artists) {
                 const artSongs = await getSongsByArtistId(art.artist_id);
                 artistSongs.push(...artSongs);
+                // Lấy albums của artist
+                if (art.albums && art.albums.length > 0) {
+                    art.albums.forEach(album => {
+                        artistAlbums.push({
+                            ...album.toObject(),
+                            artist_name: art.name,
+                            artist_id: art.artist_id,
+                            artist_image: art.image_url,
+                        });
+                    });
+                }
             }
             // Nếu có songs từ artist, ưu tiên dùng chúng (thay thế songs tìm được từ searchSongs)
             if (artistSongs.length > 0) {
@@ -270,13 +292,57 @@ router.post("/", async (req, res) => {
                 // Lọc trùng
                 songs = songs.filter((v,i,arr)=>arr.findIndex(t=>t.song_id===v.song_id)===i);
             }
+            // Nếu có albums từ artist, thêm vào danh sách albums
+            if (artistAlbums.length > 0) {
+                albums = artistAlbums;
+                // Lọc trùng
+                albums = albums.filter((v,i,arr)=>arr.findIndex(t=>t.album_id===v.album_id)===i);
+            }
         }
         // 4.3.1: Nếu tìm album, không trả về bài hát (chỉ trả về album)
         else if (isAlbumRequest) {
             songs = []; // Xóa bài hát, chỉ giữ album
         }
-        // 4.3.2: Nếu không phải tìm ca sĩ/album và tìm thấy bài hát, chỉ trả về 1 bài khớp nhất (tên bài hát)
-        else if (!isArtistRequest && !isAlbumRequest && songs.length > 0) {
+        // 4.3.2: Nếu tìm bài hát (bài nhạc), chỉ trả về 1 bài khớp nhất
+        else if (isSongRequest && songs.length > 0) {
+            // Ưu tiên bài có title khớp nhất
+            const lowerQuery = searchQuery.toLowerCase().trim();
+            
+            // Kiểm tra xem có bài hát nào có title khớp với query không
+            const titleMatches = songs.filter(s => {
+                const title = s.title.toLowerCase();
+                return title === lowerQuery || title.startsWith(lowerQuery) || title.includes(lowerQuery);
+            });
+            
+            // Nếu có bài hát có title khớp, chỉ trả về 1 bài đó
+            if (titleMatches.length > 0) {
+                titleMatches.sort((a, b) => {
+                    const aTitle = a.title.toLowerCase();
+                    const bTitle = b.title.toLowerCase();
+                    // Exact match
+                    if (aTitle === lowerQuery && bTitle !== lowerQuery) return -1;
+                    if (aTitle !== lowerQuery && bTitle === lowerQuery) return 1;
+                    // Starts with
+                    const aStarts = aTitle.startsWith(lowerQuery);
+                    const bStarts = bTitle.startsWith(lowerQuery);
+                    if (aStarts && !bStarts) return -1;
+                    if (!aStarts && bStarts) return 1;
+                    // Contains
+                    const aContains = aTitle.includes(lowerQuery);
+                    const bContains = bTitle.includes(lowerQuery);
+                    if (aContains && !bContains) return -1;
+                    if (!aContains && bContains) return 1;
+                    // Same priority, sort alphabetically
+                    return aTitle.localeCompare(bTitle);
+                });
+                songs = titleMatches.slice(0, 1);
+            } else {
+                // Nếu không có title khớp, chỉ lấy 1 bài đầu tiên
+                songs = songs.slice(0, 1);
+            }
+        }
+        // 4.3.3: Nếu không phải tìm ca sĩ/album/bài hát và tìm thấy bài hát, chỉ trả về 1 bài khớp nhất (tên bài hát)
+        else if (!isArtistRequest && !isAlbumRequest && !isSongRequest && songs.length > 0) {
             // Ưu tiên bài có title khớp nhất
             const lowerQuery = searchQuery.toLowerCase().trim();
             
