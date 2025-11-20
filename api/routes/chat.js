@@ -111,7 +111,14 @@ async function searchSongsByMood(userMessage) {
   } catch (e) { return []; }
 }
 
-// 5. Hàm Lấy Random (Dùng cho "Hot", "Mới", "Gợi ý")
+// 5. Hàm Lấy bài hát theo Artist ID (chính xác)
+async function getSongsByArtistId(artistId) {
+  try {
+    return await Song.find({ "artist.artist_id": artistId }).limit(20);
+  } catch (e) { return []; }
+}
+
+// 6. Hàm Lấy Random (Dùng cho "Hot", "Mới", "Gợi ý")
 async function getRandomData(model, count = 5) {
     try {
         return await model.aggregate([{ $sample: { size: count } }]);
@@ -167,16 +174,50 @@ router.post("/", async (req, res) => {
     }
     // CASE 4: Tìm kiếm thông thường (Mood hoặc Keyword cụ thể)
     else if (!isGreeting) {
-        // 4.1 Tìm theo keyword
-        const [s, a, al] = await Promise.all([
-            searchSongs(message),
-            searchArtists(message),
-            searchAlbums(message)
-        ]);
+        // 4.1 Trích xuất từ khóa từ message (loại bỏ các từ như "ca sĩ", "nghệ sĩ", "album", "bài hát")
+        let searchQuery = message;
+        if (isArtistRequest) {
+            // Loại bỏ các từ như "ca sĩ", "nghệ sĩ", "artist", "singer" để lấy tên thật
+            searchQuery = message.replace(/(ca sĩ|nghệ sĩ|artist|singer|ca si|nghe si)\s*/gi, "").trim();
+        }
+        if (isAlbumRequest) {
+            // Loại bỏ các từ như "album", "đĩa" để lấy tên album hoặc tên ca sĩ
+            searchQuery = message.replace(/(album|đĩa|cd)\s*/gi, "").trim();
+            // Nếu sau khi loại bỏ chỉ còn "album" hoặc rỗng, không tìm gì cả (sẽ trả về không có dữ liệu)
+            if (!searchQuery || searchQuery.toLowerCase() === "album") {
+                searchQuery = "";
+            }
+        }
+
+        // 4.2 Tìm theo keyword (chỉ tìm nếu có searchQuery)
+        let s = [], a = [], al = [];
+        if (searchQuery) {
+            [s, a, al] = await Promise.all([
+                searchSongs(searchQuery),
+                searchArtists(searchQuery),
+                searchAlbums(searchQuery)
+            ]);
+        }
         songs = s; artists = a; albums = al;
 
-        // 4.2 Nếu tìm không ra keyword, thử tìm theo mood
-        if (songs.length === 0) {
+        // 4.3 Ưu tiên: Nếu tìm thấy Artist và user đang tìm ca sĩ, lấy songs của artist đó theo artist_id
+        if (isArtistRequest && artists.length > 0) {
+            // Lấy songs của tất cả artists tìm được
+            const artistSongs = [];
+            for (const art of artists) {
+                const artSongs = await getSongsByArtistId(art.artist_id);
+                artistSongs.push(...artSongs);
+            }
+            // Nếu có songs từ artist, ưu tiên dùng chúng (thay thế songs tìm được từ searchSongs)
+            if (artistSongs.length > 0) {
+                songs = artistSongs;
+                // Lọc trùng
+                songs = songs.filter((v,i,arr)=>arr.findIndex(t=>t.song_id===v.song_id)===i);
+            }
+        }
+
+        // 4.4 Nếu tìm không ra keyword và không phải tìm ca sĩ, thử tìm theo mood
+        if (songs.length === 0 && !isArtistRequest) {
             const moodSongs = await searchSongsByMood(message);
             if (moodSongs.length > 0) {
                 songs = moodSongs;
@@ -184,10 +225,10 @@ router.post("/", async (req, res) => {
             }
         }
 
-        // 4.3 Fallback: Nếu tìm Artist ra mà không có Song, tự fetch Song của Artist đó
-        if (artists.length > 0 && songs.length === 0) {
+        // 4.5 Fallback: Nếu tìm Artist ra mà không có Song (và không phải request tìm ca sĩ), tự fetch Song của Artist đó
+        if (artists.length > 0 && songs.length === 0 && !isArtistRequest) {
             for (const art of artists) {
-                const artSongs = await searchSongs(art.name);
+                const artSongs = await getSongsByArtistId(art.artist_id);
                 artSongs.forEach(x => songs.push(x));
             }
             // Lọc trùng
@@ -287,6 +328,24 @@ Hãy trả lời câu hỏi của người dùng: "${message}" một cách tự 
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "Server Error" });
+  }
+});
+
+// GET /api/chat/suggestions - Get conversation starters
+router.get("/suggestions", async (req, res) => {
+  try {
+    const suggestions = [
+      "🎵 Gợi ý bài hát hot nhất",
+      "🎤 Tìm bài hát của Sơn Tùng M-TP",
+      "💿 Cho tôi nghe nhạc ballad",
+      "🔥 Top bài hát trending",
+      "🎸 Nghệ sĩ nổi bật tuần này",
+      "🎹 Nhạc Việt mới nhất",
+    ];
+    res.json({ suggestions });
+  } catch (error) {
+    console.error("Error getting suggestions:", error);
+    res.status(500).json({ error: "Không thể lấy gợi ý" });
   }
 });
 
