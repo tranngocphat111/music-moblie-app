@@ -47,7 +47,13 @@ export const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
         if (!mounted) return;
         // Compare song_id as numbers to handle type mismatch
         const songIdNum = parseInt(String(song.song_id));
-        const exists = Array.isArray(data) && data.some((s: any) => parseInt(String(s.song_id)) === songIdNum);
+        const exists = Array.isArray(data) && data.some((s: any) => {
+          if (!s || s.song_id === undefined || s.song_id === null) return false;
+          const favSongId = s.song_id;
+          const favSongIdNum = typeof favSongId === 'number' ? favSongId : parseInt(String(favSongId));
+          if (isNaN(favSongIdNum)) return false;
+          return favSongIdNum === songIdNum || String(favSongIdNum) === String(songIdNum);
+        });
         setIsFavorite(Boolean(exists));
       } catch (err) {
         console.error("Failed to load favorite status", err);
@@ -145,8 +151,11 @@ export const SongOptionsMenu: React.FC<SongOptionsMenuProps> = ({
               const data = await favRes.json();
               const songIdNum = parseInt(String(song.song_id));
               const exists = Array.isArray(data) && data.some((s: any) => {
-                const favSongIdNum = parseInt(String(s.song_id));
-                return favSongIdNum === songIdNum;
+                if (!s || s.song_id === undefined || s.song_id === null) return false;
+                const favSongId = s.song_id;
+                const favSongIdNum = typeof favSongId === 'number' ? favSongId : parseInt(String(favSongId));
+                if (isNaN(favSongIdNum)) return false;
+                return favSongIdNum === songIdNum || String(favSongIdNum) === String(songIdNum);
               });
               setIsFavorite(Boolean(exists));
             }

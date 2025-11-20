@@ -104,9 +104,12 @@ export function PlayerModal({
           
           const exists = Array.isArray(data) && data.some((s: any) => {
             if (!s || s.song_id === undefined || s.song_id === null) return false;
-            const favSongIdNum = parseInt(String(s.song_id));
+            // Try multiple comparison methods to handle type mismatches
+            const favSongId = s.song_id;
+            const favSongIdNum = typeof favSongId === 'number' ? favSongId : parseInt(String(favSongId));
             if (isNaN(favSongIdNum)) return false;
-            return favSongIdNum === songIdNum;
+            // Compare both as numbers and as strings to be safe
+            return favSongIdNum === songIdNum || String(favSongIdNum) === String(songIdNum);
           });
           
           console.log("Loading favorite status:", {
@@ -302,8 +305,11 @@ export function PlayerModal({
               const data = await favRes.json();
               const songIdNum = parseInt(String(selectedSong.song_id));
               const exists = Array.isArray(data) && data.some((s: any) => {
-                const favSongIdNum = parseInt(String(s.song_id));
-                return favSongIdNum === songIdNum;
+                if (!s || s.song_id === undefined || s.song_id === null) return false;
+                const favSongId = s.song_id;
+                const favSongIdNum = typeof favSongId === 'number' ? favSongId : parseInt(String(favSongId));
+                if (isNaN(favSongIdNum)) return false;
+                return favSongIdNum === songIdNum || String(favSongIdNum) === String(songIdNum);
               });
               setIsFavorite(Boolean(exists));
             }

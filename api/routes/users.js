@@ -621,8 +621,17 @@ router.get("/:userId/favorites", async (req, res) => {
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
-    res.json(user.favorite_songs || []);
+    // Ensure song_id is always a number in the response
+    const favorites = (user.favorite_songs || []).map(song => {
+      const songObj = song.toObject ? song.toObject() : song;
+      return {
+        ...songObj,
+        song_id: typeof songObj.song_id === 'number' ? songObj.song_id : parseInt(songObj.song_id)
+      };
+    });
+    res.json(favorites);
   } catch (err) {
+    console.error("Error getting favorites:", err);
     res.status(500).json({ message: err.message });
   }
 });
@@ -639,10 +648,15 @@ router.post("/:userId/favorites", async (req, res) => {
 
     // Ensure song_id is a number for consistent comparison
     const songIdNum = parseInt(song_id);
+    if (isNaN(songIdNum)) {
+      return res.status(400).json({ message: "Invalid song_id" });
+    }
     
     // Check if song already in favorites (compare as numbers)
     const exists = user.favorite_songs.some((s) => {
+      if (!s || s.song_id === undefined || s.song_id === null) return false;
       const favSongIdNum = parseInt(s.song_id);
+      if (isNaN(favSongIdNum)) return false;
       return favSongIdNum === songIdNum;
     });
     if (exists) {
@@ -674,10 +688,15 @@ router.delete("/:userId/favorites/:songId", async (req, res) => {
     }
 
     const songIdNum = parseInt(req.params.songId);
+    if (isNaN(songIdNum)) {
+      return res.status(400).json({ message: "Invalid song_id" });
+    }
     
     // Filter out the song (compare as numbers for consistency)
     user.favorite_songs = user.favorite_songs.filter((s) => {
+      if (!s || s.song_id === undefined || s.song_id === null) return true;
       const favSongIdNum = parseInt(s.song_id);
+      if (isNaN(favSongIdNum)) return true;
       return favSongIdNum !== songIdNum;
     });
 
