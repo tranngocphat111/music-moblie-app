@@ -5,7 +5,6 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "scheme": "music-moblie-app",
-    "owner": "thinh22691361",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "platforms": ["ios", "android", "web"],
@@ -58,10 +57,7 @@
       "reactCompiler": true
     },
     "extra": {
-      "router": {},
-      "eas": {
-        "projectId": "3abd1a3f-eebf-4470-a8d8-898506382905"
-      }
+      "router": {}
     }
   }
 }
