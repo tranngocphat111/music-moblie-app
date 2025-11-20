@@ -363,8 +363,10 @@ export default function PlaylistsScreen() {
                 { method: "DELETE" }
               );
               if (response.ok) {
-                loadData();
-                Alert.alert("Success", "Playlist deleted!");
+                await loadData();
+              } else {
+                const errorData = await response.json().catch(() => ({ message: "Failed to delete playlist" }));
+                Alert.alert("Error", errorData.message || "Failed to delete playlist");
               }
             } catch (error) {
               Alert.alert("Error", "Failed to delete playlist");

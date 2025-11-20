@@ -44,6 +44,7 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
   const [selectedPlaylists, setSelectedPlaylists] = useState<Set<number>>(new Set());
   const [initialPlaylists, setInitialPlaylists] = useState<Set<number>>(new Set());
   const [isFavorite, setIsFavorite] = useState(false);
+  const [initialFavorite, setInitialFavorite] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
 
   useEffect(() => {
@@ -103,6 +104,7 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
         const favorites = await favResponse.json();
         const isInFavorites = favorites.some((s: any) => s.song_id === song.song_id);
         setIsFavorite(isInFavorites);
+        setInitialFavorite(isInFavorites);
       }
     } catch (error) {
       console.error("Error loading playlists:", error);
@@ -124,7 +126,8 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
   };
 
   const toggleFavorite = () => {
-    setIsFavorite(!isFavorite);
+    // Only toggle state, don't call API yet
+    setIsFavorite((prev) => !prev);
   };
 
   const togglePlaylistSelection = (playlistId: number) => {
@@ -140,8 +143,7 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
   };
 
   const addToSelectedPlaylists = async () => {
-    if (!song || selectedPlaylists.size === 0) {
-      Alert.alert("Error", "Please select at least one playlist");
+    if (!song) {
       return;
     }
 
@@ -156,40 +158,100 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
         audio_url: song.audio_url,
       };
 
-      const promises = Array.from(selectedPlaylists).map((playlistId) =>
-        fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/playlists/${playlistId}/songs`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(songData),
-        })
+      // Find playlists to add (in selected but not in initial)
+      const playlistsToAdd = Array.from(selectedPlaylists).filter(
+        (id) => !initialPlaylists.has(id)
       );
 
-      const results = await Promise.all(promises);
-      const successCount = results.filter((r) => r.ok).length;
-      const failCount = results.length - successCount;
+      // Find playlists to remove (in initial but not in selected)
+      const playlistsToRemove = Array.from(initialPlaylists).filter(
+        (id) => !selectedPlaylists.has(id)
+      );
 
-      if (successCount > 0) {
-        Alert.alert(
-          "Success",
-          `Added to ${successCount} playlist${successCount > 1 ? "s" : ""}!${
-            failCount > 0 ? ` (${failCount} failed)` : ""
-          }`
-        );
+      // Check if favorite status changed
+      const favoriteChanged = isFavorite !== initialFavorite;
+
+      // No changes at all
+      if (playlistsToAdd.length === 0 && playlistsToRemove.length === 0 && !favoriteChanged) {
         onClose();
-      } else {
-        Alert.alert("Error", "Failed to add to playlists");
+        return;
       }
+
+      // Process favorite change first
+      if (favoriteChanged) {
+        try {
+          if (isFavorite) {
+            // Add to favorites
+            await fetch(
+              `${API_URL}/users/${encodeURIComponent(userEmail)}/favorites`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(songData),
+              }
+            );
+          } else {
+            // Remove from favorites
+            await fetch(
+              `${API_URL}/users/${encodeURIComponent(userEmail)}/favorites/${song.song_id}`,
+              { method: "DELETE" }
+            );
+          }
+        } catch (error) {
+          console.error("Error updating favorite:", error);
+        }
+      }
+
+      // Process removals first (sequentially to avoid race conditions)
+      for (const playlistId of playlistsToRemove) {
+        try {
+          await fetch(
+            `${API_URL}/users/${encodeURIComponent(userEmail)}/playlists/${playlistId}/songs/${song.song_id}`,
+            {
+              method: "DELETE",
+            }
+          );
+        } catch (error) {
+          console.error(`Error removing from playlist ${playlistId}:`, error);
+        }
+      }
+
+      // Then process additions (sequentially to avoid race conditions)
+      for (const playlistId of playlistsToAdd) {
+        try {
+          await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/playlists/${playlistId}/songs`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(songData),
+          });
+        } catch (error) {
+          console.error(`Error adding to playlist ${playlistId}:`, error);
+        }
+      }
+
+      // Reload playlists to sync UI
+      await loadPlaylistsAndCheckStatus();
+      onClose();
     } catch (error) {
-      console.error("Error adding to playlists:", error);
-      Alert.alert("Error", "Failed to add to playlists");
+      console.error("Error updating playlists:", error);
     } finally {
       setIsAdding(false);
     }
   };
 
   const createPlaylist = async () => {
-    if (!newPlaylistName.trim()) {
+    const trimmedName = newPlaylistName.trim();
+    if (!trimmedName) {
       Alert.alert("Error", "Please enter a playlist name");
+      return;
+    }
+
+    // Check for duplicate name (case-insensitive) in current playlists
+    const duplicate = playlists.find(
+      (p) => p.name.toLowerCase() === trimmedName.toLowerCase()
+    );
+    if (duplicate) {
+      Alert.alert("Error", "Playlist name already exists");
       return;
     }
 
@@ -197,16 +259,15 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
       const response = await fetch(`${API_URL}/users/${encodeURIComponent(userEmail)}/playlists`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: newPlaylistName, songs: [] }),
+        body: JSON.stringify({ name: trimmedName, songs: [] }),
       });
 
       if (response.ok) {
-        Alert.alert("Success", "Playlist created!");
         setNewPlaylistName("");
         setIsCreating(false);
-        loadPlaylistsAndCheckStatus();
+        await loadPlaylistsAndCheckStatus();
       } else {
-        const error = await response.json();
+        const error = await response.json().catch(() => ({ message: "Failed to create playlist" }));
         Alert.alert("Error", error.message || "Failed to create playlist");
       }
     } catch (error) {
@@ -226,7 +287,7 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
           <TouchableOpacity onPress={onClose} style={styles.closeButton}>
             <Ionicons name="chevron-down" size={28} color="#fff" />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>WaitList</Text>
+          <Text style={styles.headerTitle}>Save to Playlist</Text>
           <View style={styles.placeholder} />
         </View>
 
@@ -242,7 +303,11 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
         )}
 
         {song && (
-          <TouchableOpacity style={styles.favoriteButton} onPress={toggleFavorite}>
+          <TouchableOpacity 
+            style={styles.favoriteButton} 
+            onPress={toggleFavorite}
+            activeOpacity={0.7}
+          >
             <View style={[styles.favoriteIcon, isFavorite && styles.favoriteIconActive]}>
               <Ionicons 
                 name={isFavorite ? "heart" : "heart-outline"} 
@@ -266,6 +331,7 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
             onChangeText={setSearchQuery}
           />
         </View>
+        {/* Create Playlist */}
 
         {isCreating ? (
           <View style={styles.createForm}>
