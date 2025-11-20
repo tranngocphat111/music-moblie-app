@@ -230,40 +230,28 @@ router.post("/", async (req, res) => {
             if (isPlayRequest) {
                 s = await searchExactSong(searchQuery);
                 // Nếu không tìm thấy, không tìm thêm (giữ nguyên mảng rỗng)
-            } else {
-                // Tìm thông thường (nhiều kết quả)
+            }
+            // Nếu tìm album, chỉ tìm album (không tìm bài hát)
+            else if (isAlbumRequest) {
+                [a, al] = await Promise.all([
+                    searchArtists(searchQuery),
+                    searchAlbums(searchQuery)
+                ]);
+            }
+            // Nếu tìm ca sĩ, tìm cả ca sĩ và bài hát
+            else if (isArtistRequest) {
+                [s, a] = await Promise.all([
+                    searchSongs(searchQuery),
+                    searchArtists(searchQuery)
+                ]);
+            }
+            // Nếu tìm thông thường, tìm tất cả
+            else {
                 [s, a, al] = await Promise.all([
                     searchSongs(searchQuery),
                     searchArtists(searchQuery),
                     searchAlbums(searchQuery)
                 ]);
-                
-                // Nếu không phải tìm ca sĩ/album và tìm thấy bài hát, chỉ trả về 1 bài khớp nhất
-                if (!isArtistRequest && !isAlbumRequest && s.length > 0) {
-                    // Ưu tiên bài có title khớp nhất
-                    const lowerQuery = searchQuery.toLowerCase().trim();
-                    s.sort((a, b) => {
-                        const aTitle = a.title.toLowerCase();
-                        const bTitle = b.title.toLowerCase();
-                        // Exact match
-                        if (aTitle === lowerQuery && bTitle !== lowerQuery) return -1;
-                        if (aTitle !== lowerQuery && bTitle === lowerQuery) return 1;
-                        // Starts with
-                        const aStarts = aTitle.startsWith(lowerQuery);
-                        const bStarts = bTitle.startsWith(lowerQuery);
-                        if (aStarts && !bStarts) return -1;
-                        if (!aStarts && bStarts) return 1;
-                        // Contains
-                        const aContains = aTitle.includes(lowerQuery);
-                        const bContains = bTitle.includes(lowerQuery);
-                        if (aContains && !bContains) return -1;
-                        if (!aContains && bContains) return 1;
-                        // Same priority, sort alphabetically
-                        return aTitle.localeCompare(bTitle);
-                    });
-                    // Chỉ lấy 1 bài đầu tiên (khớp nhất)
-                    s = s.slice(0, 1);
-                }
             }
         }
         songs = s; artists = a; albums = al;
@@ -282,6 +270,47 @@ router.post("/", async (req, res) => {
                 // Lọc trùng
                 songs = songs.filter((v,i,arr)=>arr.findIndex(t=>t.song_id===v.song_id)===i);
             }
+        }
+        // 4.3.1: Nếu tìm album, không trả về bài hát (chỉ trả về album)
+        else if (isAlbumRequest) {
+            songs = []; // Xóa bài hát, chỉ giữ album
+        }
+        // 4.3.2: Nếu không phải tìm ca sĩ/album và tìm thấy bài hát, chỉ trả về 1 bài khớp nhất (tên bài hát)
+        else if (!isArtistRequest && !isAlbumRequest && songs.length > 0) {
+            // Ưu tiên bài có title khớp nhất
+            const lowerQuery = searchQuery.toLowerCase().trim();
+            
+            // Kiểm tra xem có bài hát nào có title khớp với query không
+            const titleMatches = songs.filter(s => {
+                const title = s.title.toLowerCase();
+                return title === lowerQuery || title.startsWith(lowerQuery) || title.includes(lowerQuery);
+            });
+            
+            // Nếu có bài hát có title khớp, chỉ trả về 1 bài đó
+            if (titleMatches.length > 0) {
+                titleMatches.sort((a, b) => {
+                    const aTitle = a.title.toLowerCase();
+                    const bTitle = b.title.toLowerCase();
+                    // Exact match
+                    if (aTitle === lowerQuery && bTitle !== lowerQuery) return -1;
+                    if (aTitle !== lowerQuery && bTitle === lowerQuery) return 1;
+                    // Starts with
+                    const aStarts = aTitle.startsWith(lowerQuery);
+                    const bStarts = bTitle.startsWith(lowerQuery);
+                    if (aStarts && !bStarts) return -1;
+                    if (!aStarts && bStarts) return 1;
+                    // Contains
+                    const aContains = aTitle.includes(lowerQuery);
+                    const bContains = bTitle.includes(lowerQuery);
+                    if (aContains && !bContains) return -1;
+                    if (!aContains && bContains) return 1;
+                    // Same priority, sort alphabetically
+                    return aTitle.localeCompare(bTitle);
+                });
+                songs = titleMatches.slice(0, 1);
+            }
+            // Nếu không có bài hát nào có title khớp, giữ nguyên tất cả (có thể là tìm theo artist name)
+            // Logic ở bước 4.5 sẽ xử lý nếu tìm thấy artist
         }
 
         // 4.4 Nếu tìm không ra keyword và không phải tìm ca sĩ, thử tìm theo mood
