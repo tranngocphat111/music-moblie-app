@@ -10,6 +10,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRouter } from "expo-router";
+import SessionsManager from "./SessionsManager";
 
 interface SettingItemProps {
   icon: keyof typeof Ionicons.glyphMap;
@@ -177,6 +178,10 @@ export default function SettingsSection() {
           iconColor="#9575CD"
         />
       </View>
+
+      {/* Security & Sessions */}
+      <SectionDivider title="Security" />
+      <SessionsManager style={{ marginBottom: 20 }} />
 
       {/* Logout Button */}
       <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>

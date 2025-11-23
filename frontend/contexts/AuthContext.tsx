@@ -49,7 +49,9 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  logoutAllDevices: () => Promise<void>;
   updateUser: (user: User) => void;
+  refreshAccessToken: () => Promise<string | null>;
   clearError: () => void;
 }
 
@@ -99,9 +101,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const handleRefreshToken = async () => {
+  const handleRefreshToken = async (): Promise<string | null> => {
     try {
-      if (!refreshToken) return;
+      if (!refreshToken) {
+        console.log("⚠️ No refresh token available");
+        return null;
+      }
+
+      console.log("🔄 Refreshing access token...");
 
       const response = await fetch(`${API_URL}/users/refresh-token`, {
         method: "POST",
@@ -110,18 +117,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (!response.ok) {
+        console.log("❌ Refresh token failed, logging out");
         await logout();
-        return;
+        return null;
       }
 
       const data = await response.json();
+      const newToken = data.token;
 
-      await AsyncStorage.setItem("userToken", data.token);
-      setToken(data.token);
+      console.log("✅ Token refreshed successfully");
+
+      await AsyncStorage.setItem("userToken", newToken);
+      setToken(newToken);
+
+      // Update user object with new token
+      if (user) {
+        setUser({ ...user, token: newToken });
+      }
+
+      return newToken;
     } catch (error) {
-      console.error("Error refreshing token:", error);
+      console.error("❌ Error refreshing token:", error);
       await logout();
+      return null;
     }
+  };
+
+  // Expose refresh function for use by other components
+  const refreshAccessToken = async (): Promise<string | null> => {
+    return handleRefreshToken();
   };
 
   const signIn = async ({ email, password }: SignInData) => {
@@ -392,6 +416,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.setItem("userData", JSON.stringify(updatedUser));
   };
 
+  const logoutAllDevices = async () => {
+    try {
+      if (token) {
+        try {
+          await fetch(`${API_URL}/users/logout-all`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+          });
+          console.log("✅ Logged out from all devices");
+        } catch (err) {
+          console.error("Error calling logout-all endpoint:", err);
+        }
+      }
+
+      await AsyncStorage.removeItem("userToken");
+      await AsyncStorage.removeItem("refreshToken");
+      await AsyncStorage.removeItem("userData");
+
+      setToken(null);
+      setRefreshToken(null);
+      setUser(null);
+
+      router.replace("/(auth)/sign-in");
+    } catch (error) {
+      console.error("Logout all devices error:", error);
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -406,7 +461,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         login,
         register,
         logout,
+        logoutAllDevices,
         updateUser,
+        refreshAccessToken,
         clearError,
       }}
     >

@@ -26,23 +26,31 @@ export default function SocialAuth() {
   React.useEffect(() => {
     if (user) {
       console.log("✅ User authenticated successfully:", user.email);
-      Alert.alert(
-        "Đăng nhập thành công! ✅",
-        `Xin chào ${user.displayName || user.email}`,
-        [
-          {
-            text: "OK",
-            onPress: () => {
-              // Điều hướng về trang chính
-              router.replace("/");
+
+      // Small delay to ensure browser is dismissed
+      setTimeout(() => {
+        Alert.alert(
+          "Đăng nhập thành công! ✅",
+          `Xin chào ${user.displayName || user.email}`,
+          [
+            {
+              text: "OK",
+              onPress: () => {
+                // Điều hướng về trang chính
+                router.replace("/");
+              },
             },
-          },
-        ]
-      );
+          ]
+        );
+      }, 300);
     }
     if (error) {
       console.error("❌ Authentication error:", error);
-      Alert.alert("Lỗi đăng nhập", error);
+
+      // Small delay before showing error
+      setTimeout(() => {
+        Alert.alert("Lỗi đăng nhập", error);
+      }, 300);
     }
   }, [user, error]);
 

@@ -38,13 +38,17 @@ export const useGoogleAuth = () => {
 
   useEffect(() => {
     if (response?.type === "success") {
+      // Dismiss browser immediately on success
+      WebBrowser.dismissBrowser();
       handleGoogleResponse(response);
     } else if (response?.type === "error") {
       console.error("❌ Google Auth Error:", response.error);
+      WebBrowser.dismissBrowser();
       setError(response.error?.message || "Đăng nhập Google thất bại");
       setLoading(false);
     } else if (response?.type === "dismiss" || response?.type === "cancel") {
       console.log("⚠️ User cancelled Google Sign-In");
+      WebBrowser.dismissBrowser();
       setLoading(false);
     }
   }, [response]);
@@ -65,13 +69,21 @@ export const useGoogleAuth = () => {
         throw new Error("No access token received from Google");
       }
 
-      // Fetch user info from Google
+      console.log("📡 Fetching user info from Google...");
+
+      // Fetch user info from Google with timeout
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 10000); // 10s timeout
+
       const userInfoResponse = await fetch(
         "https://www.googleapis.com/oauth2/v2/userinfo",
         {
           headers: { Authorization: `Bearer ${authentication.accessToken}` },
+          signal: controller.signal,
         }
       );
+
+      clearTimeout(timeoutId);
 
       if (!userInfoResponse.ok) {
         throw new Error("Failed to fetch user info from Google");
@@ -82,6 +94,8 @@ export const useGoogleAuth = () => {
         email: googleUser.email,
         name: googleUser.name,
       });
+
+      console.log("🔐 Authenticating with backend...");
 
       // Authenticate with backend
       await socialAuth({
@@ -103,10 +117,24 @@ export const useGoogleAuth = () => {
         familyName: googleUser.family_name,
       });
 
-      console.log("✅ Google Auth successful");
+      console.log("✅ Google Auth successful - User logged in");
     } catch (err: any) {
       console.error("❌ Error in handleGoogleResponse:", err);
-      setError(err.message || "Đăng nhập Google thất bại");
+
+      // Dismiss browser on error
+      WebBrowser.dismissBrowser();
+
+      // Better error messages
+      let errorMessage = "Đăng nhập Google thất bại";
+      if (err.name === "AbortError") {
+        errorMessage = "Timeout: Không thể kết nối đến Google";
+      } else if (err.message.includes("network")) {
+        errorMessage = "Lỗi kết nối mạng";
+      } else if (err.message) {
+        errorMessage = err.message;
+      }
+
+      setError(errorMessage);
       setUser(null);
     } finally {
       setLoading(false);
@@ -124,8 +152,15 @@ export const useGoogleAuth = () => {
       }
 
       await promptAsync();
+
+      // Fallback: Force dismiss browser after 15 seconds if still open
+      setTimeout(() => {
+        console.log("⏰ Auto-dismissing browser (timeout)");
+        WebBrowser.dismissBrowser();
+      }, 15000);
     } catch (err: any) {
       console.error("❌ Error in signInWithGoogle:", err);
+      WebBrowser.dismissBrowser();
       setError(err.message || "Không thể khởi động đăng nhập Google");
       setLoading(false);
     }

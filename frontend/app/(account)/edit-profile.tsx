@@ -224,13 +224,20 @@ export default function EditProfileScreen() {
       const updatedUser = await response.json();
 
       // Update local user context - preserve token from current user
+      // Add timestamp to avatar URL to force re-fetch from cache
+      const avatarUrlWithCache = updatedUser.avatar_url
+        ? `${updatedUser.avatar_url}?t=${Date.now()}`
+        : updatedUser.avatar_url;
+
       updateUser({
         _id: user?._id || updatedUser._id,
         username: updatedUser.username,
         email: user?.email || updatedUser.email,
-        avatar_url: updatedUser.avatar_url,
+        avatar_url: avatarUrlWithCache,
         token: user?.token, // Preserve existing token
       });
+
+      console.log("✅ Profile updated with avatar:", avatarUrlWithCache);
 
       Alert.alert("Success", "Profile updated successfully!", [
         { text: "OK", onPress: () => router.back() },
