@@ -14,10 +14,12 @@ const ListenHistorySchema = new Schema({
   image_url: String,
   audio_url: String,
   duration: Number,
-  lyric: [{
-    time: Number,
-    text: String
-  }],
+  lyric: [
+    {
+      time: Number,
+      text: String,
+    },
+  ],
   listened_at: { type: Date, default: Date.now },
 });
 
@@ -64,6 +66,11 @@ const UserSchema = new Schema(
         deviceInfo: String, // Optional: track which device
       },
     ], // Array of refresh tokens for multiple device support
+    resetPasswordOTP: {
+      code: String,
+      expiresAt: Date,
+      attempts: { type: Number, default: 0 }, 
+    }, // OTP for password reset
   },
   { collection: "users" }
 ); // Tên collection (bảng) trong database

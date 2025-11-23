@@ -9,9 +9,9 @@ WebBrowser.maybeCompleteAuthSession();
 const GOOGLE_CLIENT_ID_IOS =
   "314532593412-0ebvade5vkc7o3veklf5d52osutc83qk.apps.googleusercontent.com";
 const GOOGLE_CLIENT_ID_ANDROID =
-  "314532593412-f92vj9itmdjabrui1on0hcr0t3doglu0.apps.googleusercontent.com";
-const GOOGLE_CLIENT_ID_WEB =
   "314532593412-cvnmepi4fqsvigr76ecl8gdjt9lvaa09.apps.googleusercontent.com";
+const GOOGLE_CLIENT_ID_WEB =
+  "314532593412-f92vj9itmdjabrui1on0hcr0t3doglu0.apps.googleusercontent.com";
 
 interface GoogleUser {
   id: string;
@@ -29,10 +29,10 @@ export const useGoogleAuth = () => {
   const [error, setError] = useState<string | null>(null);
   const { socialAuth } = useAuth();
 
-
   const [request, response, promptAsync] = Google.useAuthRequest({
     iosClientId: GOOGLE_CLIENT_ID_IOS,
     androidClientId: GOOGLE_CLIENT_ID_ANDROID,
+    webClientId: GOOGLE_CLIENT_ID_WEB, // Add Web Client ID for ID token
     scopes: ["profile", "email"],
   });
 
