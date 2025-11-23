@@ -242,7 +242,7 @@ export default function HistoryScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
@@ -313,10 +313,8 @@ export default function HistoryScreen() {
           />
         )}
 
-        <View style={{ position: "absolute", bottom: 0, left: 0, right: 0 }}>
-          <NowPlayingBar />
-          <TabBar />
-        </View>
+        <NowPlayingBar />
+        <TabBar />
       </View>
     </SafeAreaView>
   );
@@ -411,7 +409,7 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   listContent: {
-    paddingBottom: 160,
+    paddingBottom: 155,
   },
   historyItem: {
     flexDirection: "row",

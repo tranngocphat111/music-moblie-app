@@ -18,6 +18,7 @@
     },
     "android": {
       "package": "com.sptunes.musicmobileapp",
+      "softwareKeyboardLayoutMode": "pan",
       "intentFilters": [
         {
           "action": "VIEW",

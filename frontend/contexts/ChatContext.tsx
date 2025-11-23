@@ -123,9 +123,9 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (error) {
       console.error("Error getting suggestions:", error);
       return [
-        "🎵 Gợi ý bài hát hot nhất",
-        "🎤 Tìm bài hát của Sơn Tùng M-TP",
-        "💿 Cho tôi nghe nhạc ballad",
+        "Gợi ý bài hát hot nhất",
+        "Tìm bài hát của Sơn Tùng M-TP",
+        "Cho tôi nghe nhạc ballad",
       ];
     }
   };
