@@ -102,7 +102,14 @@ export default function ChatScreen() {
   const { messages, isLoading, sendMessage, getSuggestions, startNewChat } = useChat();
   const { playSong, currentSong, isPlaying, togglePlayPause } = useAudio();
   const [inputMessage, setInputMessage] = useState("");
-  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestions, setSuggestions] = useState<string[]>([
+    "🎵 Gợi ý bài hát hot nhất",
+    "🎤 Tìm bài hát của Sơn Tùng M-TP",
+    "💿 Cho tôi nghe nhạc ballad",
+    "🔥 Top bài hát trending",
+    "🎸 Nghệ sĩ nổi bật tuần này",
+    "🎹 Nhạc Việt mới nhất",
+  ]);
   const flatListRef = useRef<FlatList>(null);
 
   useEffect(() => {
@@ -321,6 +328,24 @@ export default function ChatScreen() {
       <Text style={styles.emptySubtitle}>
         Tôi là trợ lý AI của SPTunes.{"\n"}Tôi có thể giúp bạn:
       </Text>
+      {suggestions.length > 0 && (
+        <View style={styles.emptySuggestionsContainer}>
+          <Text style={styles.emptySuggestionsTitle}>Gợi ý nhanh:</Text>
+          <View style={styles.emptySuggestionsGrid}>
+            {suggestions.slice(0, 6).map((suggestion, index) => (
+              <TouchableOpacity
+                key={index}
+                style={styles.emptySuggestionChip}
+                onPress={() => handleSuggestionPress(suggestion)}
+                disabled={isLoading}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.emptySuggestionText}>{suggestion}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      )}
     </View>
   );
 
@@ -354,7 +379,10 @@ export default function ChatScreen() {
         </View>
         <TouchableOpacity 
           style={styles.headerRight}
-          onPress={startNewChat}
+          onPress={() => {
+            startNewChat();
+            loadSuggestions();
+          }}
           activeOpacity={0.7}
         >
           <Ionicons name="add-circle-outline" size={24} color="#fff" />
@@ -379,6 +407,29 @@ export default function ChatScreen() {
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="small" color="#1DB954" />
           <Text style={styles.loadingText}>Đang suy nghĩ...</Text>
+        </View>
+      )}
+
+      {/* Suggestions */}
+      {suggestions.length > 0 && (
+        <View style={styles.suggestionsContainer}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.suggestionsScrollContent}
+          >
+            {suggestions.map((suggestion, index) => (
+              <TouchableOpacity
+                key={index}
+                style={styles.suggestionChip}
+                onPress={() => handleSuggestionPress(suggestion)}
+                disabled={isLoading}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.suggestionText}>{suggestion}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
         </View>
       )}
 
@@ -756,6 +807,63 @@ const styles = StyleSheet.create({
     height: "100%",
     alignItems: "center",
     justifyContent: "center",
+  },
+  suggestionsContainer: {
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    backgroundColor: "#0D1421",
+    borderTopWidth: 1,
+    borderTopColor: "rgba(29, 185, 84, 0.1)",
+  },
+  suggestionsScrollContent: {
+    paddingRight: 20,
+    gap: 10,
+  },
+  suggestionChip: {
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 20,
+    backgroundColor: "#1E2436",
+    borderWidth: 1,
+    borderColor: "rgba(29, 185, 84, 0.3)",
+    marginRight: 8,
+  },
+  suggestionText: {
+    fontSize: 14,
+    color: "#e0e0e0",
+    fontWeight: "500",
+  },
+  emptySuggestionsContainer: {
+    width: "100%",
+    marginTop: 20,
+    paddingHorizontal: 10,
+  },
+  emptySuggestionsTitle: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#1DB954",
+    marginBottom: 12,
+    textAlign: "center",
+  },
+  emptySuggestionsGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 10,
+  },
+  emptySuggestionChip: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 20,
+    backgroundColor: "#1E2436",
+    borderWidth: 1,
+    borderColor: "rgba(29, 185, 84, 0.4)",
+    margin: 4,
+  },
+  emptySuggestionText: {
+    fontSize: 13,
+    color: "#e0e0e0",
+    fontWeight: "500",
   },
 });
 
