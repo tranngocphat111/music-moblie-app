@@ -309,6 +309,23 @@ export default function ChatScreen() {
     );
   };
 
+  const renderSuggestionChip = (suggestion: string, index: number) => (
+    <TouchableOpacity
+      key={index}
+      style={styles.suggestionChip}
+      onPress={() => handleSuggestionPress(suggestion)}
+      disabled={isLoading}
+      activeOpacity={0.7}
+    >
+      <LinearGradient
+        colors={["rgba(29, 185, 84, 0.15)", "rgba(30, 215, 96, 0.1)"]}
+        style={styles.suggestionChipGradient}
+      >
+        <Text style={styles.suggestionChipText}>{suggestion}</Text>
+      </LinearGradient>
+    </TouchableOpacity>
+  );
+
   const renderEmptyState = () => (
     <View style={styles.emptyState}>
       <LinearGradient
@@ -321,6 +338,18 @@ export default function ChatScreen() {
       <Text style={styles.emptySubtitle}>
         Tôi là trợ lý AI của SPTunes.{"\n"}Tôi có thể giúp bạn:
       </Text>
+      
+      {/* Suggestions */}
+      {suggestions.length > 0 && (
+        <View style={styles.suggestionsContainer}>
+          <Text style={styles.suggestionsTitle}>Gợi ý nhanh:</Text>
+          <View style={styles.suggestionsList}>
+            {suggestions.map((suggestion, index) =>
+              renderSuggestionChip(suggestion, index)
+            )}
+          </View>
+        </View>
+      )}
     </View>
   );
 
@@ -379,6 +408,21 @@ export default function ChatScreen() {
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="small" color="#1DB954" />
           <Text style={styles.loadingText}>Đang suy nghĩ...</Text>
+        </View>
+      )}
+
+      {/* Suggestions above input (when input is empty and not in empty state) */}
+      {messages.length > 0 && !inputMessage.trim() && suggestions.length > 0 && !isLoading && (
+        <View style={styles.suggestionsBar}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.suggestionsBarContent}
+          >
+            {suggestions.map((suggestion, index) =>
+              renderSuggestionChip(suggestion, index)
+            )}
+          </ScrollView>
         </View>
       )}
 
@@ -756,6 +800,53 @@ const styles = StyleSheet.create({
     height: "100%",
     alignItems: "center",
     justifyContent: "center",
+  },
+  suggestionsContainer: {
+    width: "100%",
+    marginTop: 20,
+    paddingHorizontal: 10,
+  },
+  suggestionsTitle: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#b3b3b3",
+    marginBottom: 12,
+    textAlign: "center",
+  },
+  suggestionsList: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 10,
+  },
+  suggestionChip: {
+    marginBottom: 8,
+  },
+  suggestionChipGradient: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: "rgba(29, 185, 84, 0.3)",
+    gap: 8,
+  },
+  suggestionChipText: {
+    fontSize: 14,
+    color: "#fff",
+    fontWeight: "500",
+  },
+  suggestionsBar: {
+    paddingVertical: 12,
+    paddingHorizontal: 15,
+    backgroundColor: "#0D1421",
+    borderTopWidth: 1,
+    borderTopColor: "rgba(29, 185, 84, 0.1)",
+  },
+  suggestionsBarContent: {
+    gap: 10,
+    paddingRight: 15,
   },
 });
 

@@ -499,8 +499,8 @@ router.get("/suggestions", async (req, res) => {
   try {
     const suggestions = [
       "Gợi ý bài hát hot nhất",
-      "Tìm bài hát của Sơn Tùng M-TP",
-      "Cho tôi nghe nhạc ballad",
+      "Ca sĩ Sơn Tùng",
+      "Album mới nhất",
     ];
     res.json({ suggestions });
   } catch (error) {
