@@ -498,12 +498,9 @@ Hãy trả lời câu hỏi của người dùng: "${message}" một cách tự 
 router.get("/suggestions", async (req, res) => {
   try {
     const suggestions = [
-      "🎵 Gợi ý bài hát hot nhất",
-      "🎤 Tìm bài hát của Sơn Tùng M-TP",
-      "💿 Cho tôi nghe nhạc ballad",
-      "🔥 Top bài hát trending",
-      "🎸 Nghệ sĩ nổi bật tuần này",
-      "🎹 Nhạc Việt mới nhất",
+      "Gợi ý bài hát hot nhất",
+      "Tìm bài hát của Sơn Tùng M-TP",
+      "Cho tôi nghe nhạc ballad",
     ];
     res.json({ suggestions });
   } catch (error) {
