@@ -1,4 +1,3 @@
-
 require("dotenv").config();
 const sgMail = require("@sendgrid/mail");
 
@@ -11,21 +10,9 @@ if (process.env.SENDGRID_API_KEY) {
 }
 
 /**
- * Send Reset Password Email
+ * Send Reset Password Email with OTP
  */
-const sendResetPasswordEmail = async (email, resetToken, userName = "User") => {
-  // Use web URL as primary (works in email clients)
-  // The frontend will detect mobile and use deep link if needed
-  const webUrl = `${
-    process.env.FRONTEND_URL || "http://localhost:8081"
-  }/forgot-password?token=${resetToken}`;
-
-  // Deep link for mobile app (backup)
-  const deepLinkUrl = `com.sptunes.musicmobileapp://reset-password?token=${resetToken}`;
-
-  // Use web URL as primary because email clients block custom schemes
-  const resetUrl = webUrl;
-
+const sendResetPasswordEmail = async (email, otp, userName = "User") => {
   const msg = {
     to: email,
     from:
@@ -78,30 +65,29 @@ const sendResetPasswordEmail = async (email, resetToken, userName = "User") => {
               color: #b3b3b3;
               margin: 0 0 30px 0;
             }
-            .button {
-              display: inline-block;
-              padding: 16px 48px;
-              background: #1DB954;
-              color: #000;
-              text-decoration: none;
-              border-radius: 500px;
-              font-size: 16px;
-              font-weight: 700;
+            .otp-box {
+              background: linear-gradient(135deg, #1DB954 0%, #1ed760 100%);
+              padding: 24px;
+              border-radius: 12px;
               text-align: center;
-              transition: all 0.3s ease;
+              margin: 30px 0;
+              box-shadow: 0 4px 16px rgba(29, 185, 84, 0.3);
             }
-            .button:hover {
-              background: #1ed760;
-              transform: scale(1.05);
+            .otp-label {
+              font-size: 14px;
+              color: #000;
+              font-weight: 600;
+              margin-bottom: 12px;
+              text-transform: uppercase;
+              letter-spacing: 1px;
             }
-            .link-box {
-              background: #282828;
-              padding: 16px;
-              border-radius: 8px;
-              word-break: break-all;
-              font-size: 12px;
-              color: #1DB954;
-              margin: 20px 0;
+            .otp-code {
+              font-size: 48px;
+              font-weight: 900;
+              color: #000;
+              letter-spacing: 8px;
+              font-family: 'Courier New', monospace;
+              text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
             }
             .warning {
               background: rgba(29, 185, 84, 0.1);
@@ -147,31 +133,25 @@ const sendResetPasswordEmail = async (email, resetToken, userName = "User") => {
               
               <p class="message">
                 We received a request to reset your password for your SPTunes account. 
-                Click the button below to create a new password:
+                Use the verification code below to reset your password:
               </p>
 
-              <div style="text-align: center; margin: 40px 0;">
-                <a href="${resetUrl}" class="button">Reset Password</a>
+              <div class="otp-box">
+                <div class="otp-label">Your Verification Code</div>
+                <div class="otp-code">${otp}</div>
               </div>
 
-              <p style="text-align: center; color: #535353; margin: 30px 0; font-size: 14px;">
-                Or copy and paste this link:
-              </p>
-              
-              <div class="link-box">${resetUrl}</div>
-              
-              <p style="text-align: center; color: #535353; margin: 20px 0; font-size: 13px;">
-                If the button doesn't work, try opening this link in your browser:<br>
-                <a href="${webUrl}" style="color: #1DB954; text-decoration: none;">${webUrl}</a>
+              <p style="text-align: center; color: #b3b3b3; font-size: 14px; margin: 20px 0;">
+                Enter this code in the app to continue with password reset
               </p>
 
               <div class="warning">
                 <p class="warning-title">⚠️ Important Security Notice</p>
                 <p class="warning-text">
-                  • This link will expire in <strong>1 hour</strong><br>
+                  • This code will expire in <strong>10 minutes</strong><br>
                   • If you didn't request this, please ignore this email<br>
-                  • Your password won't change until you create a new one<br>
-                  • Never share this link with anyone
+                  • Your password won't change until you complete the reset<br>
+                  • Never share this code with anyone
                 </p>
               </div>
 
@@ -199,7 +179,9 @@ const sendResetPasswordEmail = async (email, resetToken, userName = "User") => {
     const response = await sgMail.send(msg);
     const timeTaken = Date.now() - startTime;
 
-    console.log(`✅ Reset password email sent via SendGrid in ${timeTaken}ms`);
+    console.log(
+      `✅ Reset password OTP email sent via SendGrid in ${timeTaken}ms`
+    );
     return {
       success: true,
       messageId: response[0].headers["x-message-id"],

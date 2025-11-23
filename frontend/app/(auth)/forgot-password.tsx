@@ -13,11 +13,16 @@ import {
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import { forgotPassword, resetPassword } from "@/services/authService";
+import {
+  forgotPassword,
+  verifyOTP,
+  resetPassword,
+} from "@/services/authService";
 
 // Import các component con
 import ForgotPasswordHeader from "../../components/auth/ForgotPasswordHeader";
 import EmailStep from "../../components/auth/EmailStep";
+import OTPStep from "../../components/auth/OTPStep";
 import ResetStep from "../../components/auth/ResetStep";
 
 const { width, height } = Dimensions.get("window");
@@ -26,8 +31,9 @@ export default function ForgotPasswordScreen() {
   const router = useRouter();
   const { token } = useLocalSearchParams<{ token?: string }>();
 
-  // 'email' | 'reset'
-  const [step, setStep] = useState<"email" | "reset">("email");
+  // 'email' | 'otp' | 'reset'
+  const [step, setStep] = useState<"email" | "otp" | "reset">("email");
+  const [email, setEmail] = useState<string>("");
   const [resetToken, setResetToken] = useState<string>("");
   const [isLoading, setIsLoading] = useState(false);
 
@@ -56,7 +62,7 @@ export default function ForgotPasswordScreen() {
     ]).start();
   }, []);
 
-  // Check if there's a token in URL (from email link)
+  // Check if there's a token in URL (from email link - old flow compatibility)
   useEffect(() => {
     console.log("🔍 [FORGOT-PASSWORD] Checking for token...");
     console.log("📦 [FORGOT-PASSWORD] Token param:", token);
@@ -75,18 +81,18 @@ export default function ForgotPasswordScreen() {
     }
   }, [token]);
 
-  // Gửi link reset
-  const handleSendLink = async (email: string) => {
+  // Gửi OTP
+  const handleSendOTP = async (emailInput: string) => {
     const startTime = Date.now();
     console.log("\n📧 [FRONTEND] Forgot Password - Starting request");
-    console.log(`📝 [FRONTEND] Email input: ${email}`);
+    console.log(`📝 [FRONTEND] Email input: ${emailInput}`);
     console.log(`⏰ [FRONTEND] Timestamp: ${new Date().toISOString()}`);
 
     try {
       setIsLoading(true);
-      console.log(`� [FRONTEND] Calling forgotPassword API...`);
+      console.log(`🚀 [FRONTEND] Calling forgotPassword API...`);
 
-      const response = await forgotPassword(email);
+      const response = await forgotPassword(emailInput);
 
       const responseTime = Date.now() - startTime;
       console.log(`✅ [FRONTEND] Response received (${responseTime}ms)`);
@@ -95,28 +101,13 @@ export default function ForgotPasswordScreen() {
         JSON.stringify(response, null, 2)
       );
 
-      if (response.resetToken) {
-        console.log(`🔑 [FRONTEND] Token received (Development mode)`);
-        console.log(
-          `🎯 [FRONTEND] Token preview: ${response.resetToken.substring(
-            0,
-            20
-          )}...`
-        );
-        setResetToken(response.resetToken);
-        Alert.alert(
-          "Thành công",
-          "Token đã được tạo. Bạn có thể đặt lại mật khẩu ngay.",
-          [{ text: "Tiếp tục", onPress: () => setStep("reset") }]
-        );
-      } else {
-        console.log(`📨 [FRONTEND] Email sent (Production mode)`);
-        Alert.alert(
-          "Đã gửi email",
-          response.message ||
-            "Vui lòng kiểm tra email để lấy link reset password"
-        );
-      }
+      setEmail(emailInput);
+      setStep("otp");
+
+      Alert.alert(
+        "Thành công",
+        response.message || "Mã OTP đã được gửi đến email của bạn"
+      );
     } catch (error: any) {
       const errorTime = Date.now() - startTime;
       console.error(`❌ [FRONTEND] Forgot password error (${errorTime}ms)`);
@@ -125,10 +116,43 @@ export default function ForgotPasswordScreen() {
         response: error.response?.data,
         status: error.response?.status,
       });
-      Alert.alert("Lỗi", error.message || "Không thể gửi email reset");
+      Alert.alert("Lỗi", error.message || "Không thể gửi mã OTP");
     } finally {
       const totalTime = Date.now() - startTime;
       console.log(`⏱️ [FRONTEND] Total time: ${totalTime}ms`);
+      setIsLoading(false);
+    }
+  };
+
+  // Xác thực OTP
+  const handleVerifyOTP = async (otp: string) => {
+    try {
+      setIsLoading(true);
+      const response = await verifyOTP(email, otp);
+
+      setResetToken(response.resetToken);
+      setStep("reset");
+
+      Alert.alert(
+        "Thành công",
+        "OTP xác thực thành công. Vui lòng đặt mật khẩu mới"
+      );
+    } catch (error: any) {
+      Alert.alert("Lỗi", error.message || "OTP không hợp lệ");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Gửi lại OTP
+  const handleResendOTP = async () => {
+    try {
+      setIsLoading(true);
+      const response = await forgotPassword(email);
+      Alert.alert("Thành công", "Mã OTP mới đã được gửi");
+    } catch (error: any) {
+      Alert.alert("Lỗi", error.message || "Không thể gửi lại mã OTP");
+    } finally {
       setIsLoading(false);
     }
   };
@@ -151,6 +175,32 @@ export default function ForgotPasswordScreen() {
       Alert.alert("Lỗi", error.message || "Không thể đặt lại mật khẩu");
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const getStepTitle = () => {
+    switch (step) {
+      case "email":
+        return "Forgot Password?";
+      case "otp":
+        return "Verify OTP";
+      case "reset":
+        return "Reset Password";
+      default:
+        return "Forgot Password?";
+    }
+  };
+
+  const getStepSubtitle = () => {
+    switch (step) {
+      case "email":
+        return "Enter your email to reset password";
+      case "otp":
+        return "Enter the code sent to your email";
+      case "reset":
+        return "Enter your new password";
+      default:
+        return "Enter your email to reset password";
     }
   };
 
@@ -198,14 +248,8 @@ export default function ForgotPasswordScreen() {
                     <Text style={styles.logoIcon}>🔒</Text>
                   </LinearGradient>
                 </View>
-                <Text style={styles.welcomeText}>
-                  {step === "email" ? "Forgot Password?" : "Reset Password"}
-                </Text>
-                <Text style={styles.subtitle}>
-                  {step === "email"
-                    ? "Enter your email to reset password"
-                    : "Enter your new password"}
-                </Text>
+                <Text style={styles.welcomeText}>{getStepTitle()}</Text>
+                <Text style={styles.subtitle}>{getStepSubtitle()}</Text>
               </View>
 
               {/* Glass Card Container */}
@@ -214,7 +258,16 @@ export default function ForgotPasswordScreen() {
                   <View style={styles.cardInner}>
                     {step === "email" && (
                       <EmailStep
-                        onSubmit={handleSendLink}
+                        onSubmit={handleSendOTP}
+                        isLoading={isLoading}
+                      />
+                    )}
+
+                    {step === "otp" && (
+                      <OTPStep
+                        email={email}
+                        onSubmit={handleVerifyOTP}
+                        onResend={handleResendOTP}
                         isLoading={isLoading}
                       />
                     )}

@@ -379,7 +379,7 @@ router.put("/change-password", authenticateToken, async (req, res) => {
   }
 });
 
-// Forgot password - Generate reset token (simplified version without email)
+// Forgot password - Generate and send OTP
 router.post("/forgot-password", async (req, res) => {
   const startTime = Date.now();
   console.log("\n📧 [FORGOT-PASSWORD] Request received:", {
@@ -402,7 +402,7 @@ router.post("/forgot-password", async (req, res) => {
       console.log(`⚠️ [FORGOT-PASSWORD] User not found: ${email}`);
       // Don't reveal if email exists for security
       return res.json({
-        message: "Nếu email tồn tại, link reset password đã được gửi",
+        message: "Nếu email tồn tại, mã OTP đã được gửi",
       });
     }
 
@@ -410,27 +410,30 @@ router.post("/forgot-password", async (req, res) => {
       `✅ [FORGOT-PASSWORD] User found: ${user.username} (${user._id})`
     );
 
-    // Generate reset token (valid for 1 hour)
-    const resetToken = jwt.sign(
-      { _id: user._id, email: user.email },
-      process.env.JWT_SECRET,
-      { expiresIn: "1h" }
-    );
+    // Generate 6-digit OTP
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    console.log(`🔑 [FORGOT-PASSWORD] OTP generated: ${otp}`);
 
-    console.log(`🔑 [FORGOT-PASSWORD] Token generated (expires in 1h)`);
+    // Save OTP to database (expires in 10 minutes)
+    user.resetPasswordOTP = {
+      code: otp,
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000), // 10 minutes
+      attempts: 0,
+    };
+    await user.save();
 
     const responseTime = Date.now() - startTime;
     console.log(`⚡ [FORGOT-PASSWORD] Sending response (${responseTime}ms)`);
 
-    // ✅ TRẢ RESPONSE NGAY LẬP TỨC - KHÔNG ĐỢI EMAIL
+    // Send response immediately
     res.json({
-      message: "Link reset password đã được gửi đến email của bạn",
-      ...(process.env.NODE_ENV === "development" && { resetToken }),
+      message: "Mã OTP đã được gửi đến email của bạn",
+      ...(process.env.NODE_ENV === "development" && { otp }), // Only in dev mode
     });
 
-    // ✅ GỬI EMAIL BACKGROUND (SAU KHI ĐÃ TRẢ RESPONSE)
+    // Send email in background
     console.log(`📨 [FORGOT-PASSWORD] Queuing email to: ${user.email}`);
-    sendResetPasswordEmail(user.email, resetToken, user.username)
+    sendResetPasswordEmail(user.email, otp, user.username)
       .then(() => {
         const totalTime = Date.now() - startTime;
         console.log(
@@ -451,7 +454,75 @@ router.post("/forgot-password", async (req, res) => {
   }
 });
 
-// Reset password with token
+// Verify OTP
+router.post("/verify-otp", async (req, res) => {
+  try {
+    const { email, otp } = req.body;
+
+    if (!email || !otp) {
+      return res.status(400).json({ message: "Email và OTP là bắt buộc" });
+    }
+
+    const user = await User.findOne({ email });
+
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    // Check if OTP exists
+    if (!user.resetPasswordOTP || !user.resetPasswordOTP.code) {
+      return res
+        .status(400)
+        .json({ message: "Không tìm thấy OTP. Vui lòng yêu cầu lại" });
+    }
+
+    // Check if OTP expired
+    if (new Date() > user.resetPasswordOTP.expiresAt) {
+      return res
+        .status(400)
+        .json({ message: "OTP đã hết hạn. Vui lòng yêu cầu lại" });
+    }
+
+    // Check attempts limit (max 5 attempts)
+    if (user.resetPasswordOTP.attempts >= 5) {
+      return res.status(400).json({
+        message: "Đã vượt quá số lần thử. Vui lòng yêu cầu OTP mới",
+      });
+    }
+
+    // Verify OTP
+    if (user.resetPasswordOTP.code !== otp) {
+      user.resetPasswordOTP.attempts += 1;
+      await user.save();
+      return res.status(400).json({
+        message: `OTP không đúng. Còn ${
+          5 - user.resetPasswordOTP.attempts
+        } lần thử`,
+      });
+    }
+
+    // OTP is valid - generate a temporary token for password reset
+    const resetToken = jwt.sign(
+      { _id: user._id, email: user.email, otpVerified: true },
+      process.env.JWT_SECRET,
+      { expiresIn: "15m" } // Short-lived token after OTP verification
+    );
+
+    // Clear OTP after successful verification
+    user.resetPasswordOTP = undefined;
+    await user.save();
+
+    res.json({
+      message: "OTP xác thực thành công",
+      resetToken,
+    });
+  } catch (err) {
+    console.error("Verify OTP error:", err);
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Reset password with token (after OTP verification)
 router.post("/reset-password", async (req, res) => {
   try {
     const { token, newPassword } = req.body;
@@ -466,10 +537,17 @@ router.post("/reset-password", async (req, res) => {
         .json({ message: "Mật khẩu phải có ít nhất 6 ký tự" });
     }
 
-    // Verify reset token
+    // Verify reset token (must have otpVerified flag)
     let decoded;
     try {
       decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+      // Check if token was generated after OTP verification
+      if (!decoded.otpVerified) {
+        return res.status(400).json({
+          message: "Token không hợp lệ. Vui lòng xác thực OTP trước",
+        });
+      }
     } catch (err) {
       return res
         .status(400)
@@ -487,6 +565,9 @@ router.post("/reset-password", async (req, res) => {
 
     // Clear all refresh tokens for security
     user.refreshTokens = [];
+
+    // Clear any remaining OTP data
+    user.resetPasswordOTP = undefined;
 
     await user.save();
 
@@ -622,11 +703,14 @@ router.get("/:userId/favorites", async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
     // Ensure song_id is always a number in the response
-    const favorites = (user.favorite_songs || []).map(song => {
+    const favorites = (user.favorite_songs || []).map((song) => {
       const songObj = song.toObject ? song.toObject() : song;
       return {
         ...songObj,
-        song_id: typeof songObj.song_id === 'number' ? songObj.song_id : parseInt(songObj.song_id)
+        song_id:
+          typeof songObj.song_id === "number"
+            ? songObj.song_id
+            : parseInt(songObj.song_id),
       };
     });
     res.json(favorites);
@@ -651,7 +735,7 @@ router.post("/:userId/favorites", async (req, res) => {
     if (isNaN(songIdNum)) {
       return res.status(400).json({ message: "Invalid song_id" });
     }
-    
+
     // Check if song already in favorites (compare as numbers)
     const exists = user.favorite_songs.some((s) => {
       if (!s || s.song_id === undefined || s.song_id === null) return false;
@@ -691,7 +775,7 @@ router.delete("/:userId/favorites/:songId", async (req, res) => {
     if (isNaN(songIdNum)) {
       return res.status(400).json({ message: "Invalid song_id" });
     }
-    
+
     // Filter out the song (compare as numbers for consistency)
     user.favorite_songs = user.favorite_songs.filter((s) => {
       if (!s || s.song_id === undefined || s.song_id === null) return true;
@@ -838,15 +922,15 @@ router.delete("/:userId/playlists/:playlistId", async (req, res) => {
       return res.status(404).json({ message: "Playlist not found" });
     }
 
-    user.playlists = user.playlists.filter(
-      (p) => p.playlist_id !== playlistId
-    );
+    user.playlists = user.playlists.filter((p) => p.playlist_id !== playlistId);
 
     await user.save();
     res.status(200).json({ message: "Playlist deleted successfully" });
   } catch (err) {
     console.error("Error deleting playlist:", err);
-    res.status(500).json({ message: err.message || "Failed to delete playlist" });
+    res
+      .status(500)
+      .json({ message: err.message || "Failed to delete playlist" });
   }
 });
 

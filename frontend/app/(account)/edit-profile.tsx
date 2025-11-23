@@ -29,8 +29,10 @@ export default function EditProfileScreen() {
   const [isLoading, setIsLoading] = useState(false);
 
   // Avatar mặc định đẹp hơn với gradient background
-  const DEFAULT_AVATAR_URI = "https://api.dicebear.com/7.x/personas/svg?seed=MusicLover&backgroundColor=1db954&clothingColor=ffffff&hairColor=000000";
-  const displayAvatar = !imageError && avatarUri ? avatarUri : DEFAULT_AVATAR_URI;
+  const DEFAULT_AVATAR_URI =
+    "https://api.dicebear.com/7.x/personas/svg?seed=MusicLover&backgroundColor=1db954&clothingColor=ffffff&hairColor=000000";
+  const displayAvatar =
+    !imageError && avatarUri ? avatarUri : DEFAULT_AVATAR_URI;
 
   const pickImage = async () => {
     try {
@@ -124,6 +126,8 @@ export default function EditProfileScreen() {
 
   const uploadImageToCloudinary = async (imageUri: string): Promise<string> => {
     try {
+      console.log("📤 Starting Cloudinary upload:", imageUri);
+
       // Create form data
       const formData = new FormData();
 
@@ -131,35 +135,45 @@ export default function EditProfileScreen() {
       const uriParts = imageUri.split(".");
       const fileType = uriParts[uriParts.length - 1];
 
-      formData.append("file", {
+      // For React Native, we need to use proper file object
+      const file = {
         uri: imageUri,
-        name: `avatar.${fileType}`,
+        name: `avatar_${Date.now()}.${fileType}`,
         type: `image/${fileType}`,
-      } as any);
+      };
 
-      formData.append("upload_preset", "ml_default");
+      formData.append("file", file as any);
+      formData.append("upload_preset", "ml_default"); // Make sure this preset exists in Cloudinary
+      formData.append("folder", "music-app/avatars"); // Optional: organize uploads
+
+      console.log("📤 Uploading to Cloudinary...");
 
       // Upload to Cloudinary
       const response = await fetch(
-        "https://api.cloudinary.com/v1_1/dwneyzclv/image/upload",
+        "https://api.cloudinary.com/v1_1/dore7mm2y/image/upload",
         {
           method: "POST",
           body: formData,
-          headers: {
-            "Content-Type": "multipart/form-data",
-          },
+          // DON'T set Content-Type header - let browser add it with boundary
         }
       );
 
+      const data = await response.json();
+      console.log("📥 Cloudinary response:", {
+        status: response.status,
+        hasUrl: !!data.secure_url,
+      });
+
       if (!response.ok) {
-        throw new Error("Failed to upload image");
+        console.error("❌ Cloudinary error:", data);
+        throw new Error(data.error?.message || "Failed to upload image");
       }
 
-      const data = await response.json();
+      console.log("✅ Image uploaded successfully:", data.secure_url);
       return data.secure_url;
-    } catch (error) {
-      console.error("Cloudinary upload error:", error);
-      throw error;
+    } catch (error: any) {
+      console.error("❌ Cloudinary upload error:", error);
+      throw new Error(error.message || "Failed to upload image to cloud");
     }
   };
 
@@ -209,11 +223,13 @@ export default function EditProfileScreen() {
 
       const updatedUser = await response.json();
 
-      // Update local user context
-      await updateUser({
-        ...user,
+      // Update local user context - preserve token from current user
+      updateUser({
+        _id: user?._id || updatedUser._id,
         username: updatedUser.username,
+        email: user?.email || updatedUser.email,
         avatar_url: updatedUser.avatar_url,
+        token: user?.token, // Preserve existing token
       });
 
       Alert.alert("Success", "Profile updated successfully!", [

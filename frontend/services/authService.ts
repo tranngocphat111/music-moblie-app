@@ -18,7 +18,12 @@ export interface AuthResponse {
 
 interface ForgotPasswordResponse {
   message: string;
-  resetToken?: string; // Only in development
+  otp?: string; // Only in development
+}
+
+interface VerifyOTPResponse {
+  message: string;
+  resetToken: string;
 }
 
 interface ResetPasswordResponse {
@@ -240,7 +245,7 @@ export const changePassword = async (
 };
 
 /**
- * Forgot Password - Send reset link
+ * Forgot Password - Send OTP to email
  */
 export const forgotPassword = async (
   email: string
@@ -281,7 +286,7 @@ export const forgotPassword = async (
       console.log(`❌ [AUTH-SERVICE] Response not OK: ${response.status}`);
       const errorData = await response.json().catch(() => ({}));
       console.log(`❌ [AUTH-SERVICE] Error data:`, errorData);
-      handleApiError(response, errorData, "Gửi email reset");
+      handleApiError(response, errorData, "Gửi mã OTP");
     }
 
     const data = await response.json();
@@ -296,6 +301,39 @@ export const forgotPassword = async (
     console.error(`❌ [AUTH-SERVICE] Error type: ${error.constructor.name}`);
     console.error(`❌ [AUTH-SERVICE] Error message: ${error.message}`);
 
+    if (error instanceof TypeError && error.message.includes("fetch")) {
+      throw new Error("Không thể kết nối đến server. Kiểm tra kết nối mạng");
+    }
+    throw error;
+  }
+};
+
+/**
+ * Verify OTP
+ */
+export const verifyOTP = async (
+  email: string,
+  otp: string
+): Promise<VerifyOTPResponse> => {
+  try {
+    const fetchPromise = fetch(`${API_URL}/users/verify-otp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, otp }),
+    });
+
+    const response = (await Promise.race([
+      fetchPromise,
+      createTimeoutPromise(TIMEOUT_DURATION),
+    ])) as Response;
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      handleApiError(response, errorData, "Xác thực OTP");
+    }
+
+    return response.json();
+  } catch (error) {
     if (error instanceof TypeError && error.message.includes("fetch")) {
       throw new Error("Không thể kết nối đến server. Kiểm tra kết nối mạng");
     }
