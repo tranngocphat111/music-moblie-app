@@ -28,12 +28,15 @@ export const useGoogleAuth = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { socialAuth } = useAuth();
-
+  const redirectUri = makeRedirectUri();
   const [request, response, promptAsync] = Google.useAuthRequest({
     iosClientId: GOOGLE_CLIENT_ID_IOS,
     androidClientId: GOOGLE_CLIENT_ID_ANDROID,
     webClientId: GOOGLE_CLIENT_ID_WEB, // Add Web Client ID for ID token
     scopes: ["profile", "email"],
+    redirectUri: makeRedirectUri({
+      native: "music-moblie-app://redirect",
+    }),
   });
 
   useEffect(() => {

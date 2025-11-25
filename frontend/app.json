@@ -28,7 +28,7 @@
           "action": "VIEW",
           "data": [
             {
-              "scheme": "com.sptunes.musicmobileapp",
+              "scheme": "music-moblie-app",
               "host": "*"
             }
           ],
