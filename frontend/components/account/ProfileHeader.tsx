@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -13,7 +13,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useRouter } from "expo-router";
 
 // Avatar mặc định đẹp hơn với gradient và icon
-const DEFAULT_AVATAR_URI = "https://api.dicebear.com/7.x/personas/svg?seed=MusicLover&backgroundColor=1db954&clothingColor=ffffff&hairColor=000000";
+const DEFAULT_AVATAR_URI =
+  "https://api.dicebear.com/7.x/personas/svg?seed=MusicLover&backgroundColor=1db954&clothingColor=ffffff&hairColor=000000";
 
 const { width } = Dimensions.get("window");
 
@@ -21,6 +22,11 @@ export default function ProfileHeader() {
   const { user } = useAuth();
   const router = useRouter();
   const [imageError, setImageError] = useState(false);
+
+  // Reset imageError when avatar_url changes
+  useEffect(() => {
+    setImageError(false);
+  }, [user?.avatar_url]);
 
   // Avatar mặc định: ảnh đẹp với gradient background
   const avatarUrl =
@@ -79,16 +85,6 @@ export default function ProfileHeader() {
         {/* User Info */}
         <Text style={styles.username}>{username}</Text>
         <Text style={styles.email}>{email}</Text>
-
-        {/* Member Since */}
-        <View style={styles.memberSince}>
-          <Ionicons
-            name="calendar-outline"
-            size={14}
-            color="rgba(255,255,255,0.5)"
-          />
-          <Text style={styles.memberText}>Member since 2024</Text>
-        </View>
       </View>
     </View>
   );
@@ -176,19 +172,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "rgba(255, 255, 255, 0.6)",
     marginBottom: 10,
-  },
-  memberSince: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    backgroundColor: "rgba(255, 255, 255, 0.06)",
-    borderRadius: 10,
-  },
-  memberText: {
-    fontSize: 12,
-    color: "rgba(255, 255, 255, 0.6)",
-    fontWeight: "500",
   },
 });

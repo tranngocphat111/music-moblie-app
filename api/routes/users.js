@@ -111,6 +111,7 @@ router.post("/sign-up", async (req, res) => {
         user_id: newUser.user_id,
         username: newUser.username,
         email: newUser.email,
+        avatar_url: newUser.avatar_url, // Include avatar URL
       },
     });
   } catch (err) {
@@ -168,6 +169,7 @@ router.post("/sign-in", async (req, res) => {
         _id: user._id,
         username: user.username,
         email: user.email,
+        avatar_url: user.avatar_url, // Include avatar URL
       },
     });
   } catch (err) {

@@ -85,7 +85,8 @@ const sendResetPasswordEmail = async (email, otp, userName = "User") => {
               font-size: 48px;
               font-weight: 900;
               color: #000;
-              letter-spacing: 8px;
+              letter-spacing: 3px;
+              white-space: nowrap;
               font-family: 'Courier New', monospace;
               text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
             }

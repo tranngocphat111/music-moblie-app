@@ -1,23 +1,27 @@
 {
   "expo": {
-    "name": "music-moblie-app",
+    "name": "SPTunes",
     "slug": "music-moblie-app",
     "version": "1.0.0",
     "orientation": "portrait",
     "scheme": "music-moblie-app",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
-    "platforms": [
-      "ios",
-      "android",
-      "web"
-    ],
+    "icon": "./assets/images/logo.png",
+    "splash": {
+      "image": "./assets/images/logo.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "platforms": ["ios", "android", "web"],
     "ios": {
       "bundleIdentifier": "com.sptunes.musicmobileapp",
-      "supportsTablet": true
+      "supportsTablet": true,
+      "icon": "./assets/images/logo.png"
     },
     "android": {
       "package": "com.sptunes.musicmobileapp",
+      "icon": "./assets/images/logo.png",
       "softwareKeyboardLayoutMode": "pan",
       "intentFilters": [
         {
@@ -28,10 +32,7 @@
               "host": "*"
             }
           ],
-          "category": [
-            "BROWSABLE",
-            "DEFAULT"
-          ]
+          "category": ["BROWSABLE", "DEFAULT"]
         },
         {
           "action": "VIEW",
@@ -43,10 +44,7 @@
               "pathPrefix": "/reset-password"
             }
           ],
-          "category": [
-            "BROWSABLE",
-            "DEFAULT"
-          ]
+          "category": ["BROWSABLE", "DEFAULT"]
         }
       ]
     },

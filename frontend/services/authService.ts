@@ -376,6 +376,11 @@ export const resetPassword = async (
 
 /**
  * Refresh Access Token
+ * Automatically called by apiClient interceptor when token expires
+ * Can also be called manually if needed
+ *
+ * @returns {Promise<string>} New access token
+ * @throws {Error} If refresh token is missing or invalid
  */
 export const refreshAccessToken = async (): Promise<string> => {
   try {
@@ -385,6 +390,8 @@ export const refreshAccessToken = async (): Promise<string> => {
       throw new Error("No refresh token available");
     }
 
+    console.log("🔄 [AUTH-SERVICE] Refreshing access token...");
+
     const response = await fetch(`${API_URL}/users/refresh-token`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -392,6 +399,7 @@ export const refreshAccessToken = async (): Promise<string> => {
     });
 
     if (!response.ok) {
+      console.log("❌ [AUTH-SERVICE] Refresh failed, clearing tokens");
       // If refresh fails, clear all tokens
       await AsyncStorage.multiRemove([
         TOKEN_KEY,
@@ -402,12 +410,37 @@ export const refreshAccessToken = async (): Promise<string> => {
     }
 
     const data = await response.json();
+    console.log("✅ [AUTH-SERVICE] Token refreshed successfully");
 
     // Save new token
     await AsyncStorage.setItem(TOKEN_KEY, data.token);
 
     return data.token;
   } catch (error) {
+    console.error("❌ [AUTH-SERVICE] Refresh error:", error);
+    throw error;
+  }
+};
+
+/**
+ * Logout from all devices
+ * Clears all refresh tokens on the server
+ */
+export const logoutAllDevices = async (token: string): Promise<void> => {
+  try {
+    await makeAuthenticatedRequest({
+      method: "POST",
+      url: "/users/logout-all",
+    });
+
+    // Clear local storage
+    await AsyncStorage.multiRemove([
+      TOKEN_KEY,
+      REFRESH_TOKEN_KEY,
+      USER_DATA_KEY,
+    ]);
+  } catch (error) {
+    console.error("Error logging out from all devices:", error);
     throw error;
   }
 };
