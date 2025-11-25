@@ -8,6 +8,7 @@ import {
   ScrollView,
   Animated,
   Dimensions,
+  Image,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
@@ -82,14 +83,11 @@ export default function SignUpScreen() {
               {/* Header with logo/title */}
               <View style={styles.header}>
                 <View style={styles.logoContainer}>
-                  <LinearGradient
-                    colors={["#1DB954", "#1ed760"]}
-                    style={styles.logoGradient}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                  >
-                    <Text style={styles.logoIcon}>♪</Text>
-                  </LinearGradient>
+                  <Image
+                    source={require("@/assets/images/logo.png")}
+                    style={styles.logo}
+                    resizeMode="contain"
+                  />
                 </View>
                 <Text style={styles.welcomeText}>Create Account</Text>
                 <Text style={styles.subtitle}>Sign up to get started</Text>
@@ -179,22 +177,9 @@ const styles = StyleSheet.create({
   logoContainer: {
     marginBottom: 20,
   },
-  logoGradient: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#1DB954",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.5,
-    shadowRadius: 16,
-    elevation: 10,
-  },
-  logoIcon: {
-    fontSize: 48,
-    color: "#fff",
-    fontWeight: "bold",
+  logo: {
+    width: 120,
+    height: 120,
   },
   welcomeText: {
     fontSize: 32,
