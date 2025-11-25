@@ -184,9 +184,9 @@ const NewAlbums: React.FC = () => {
     />
   );
 
-  // Hàm render khi có lỗi
+  // Render error function
   const renderError = () => (
-    <Text style={styles.errorText}>Lỗi khi tải albums: {errorAlbums}</Text>
+    <Text style={styles.errorText}>Error loading albums: {errorAlbums}</Text>
   );
 
   return (

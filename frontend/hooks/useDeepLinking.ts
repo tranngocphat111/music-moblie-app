@@ -64,7 +64,7 @@ export const useDeepLinking = () => {
           }, 100);
         } else {
           console.warn("⚠️ Reset password link missing token");
-          Alert.alert("Lỗi", "Link reset password không hợp lệ (thiếu token)");
+          Alert.alert("Error", "Invalid reset password link (missing token)");
         }
       }
       // Add more deep link handlers here

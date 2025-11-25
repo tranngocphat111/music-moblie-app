@@ -1,7 +1,7 @@
 import { COLORS } from "@/constants/Colors";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -30,7 +30,11 @@ const styles = StyleSheet.create({
 
 const AppHeader: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState("");
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
+
+  useEffect(() => {
+    console.log("🏠 AppHeader - User:", user ? user.email : "No user", "isAuthenticated:", isAuthenticated);
+  }, [user, isAuthenticated]);
 
   const handleSearchPress = () => {
     router.push({

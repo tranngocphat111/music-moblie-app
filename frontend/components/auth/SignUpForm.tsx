@@ -78,7 +78,7 @@ export default function SignUpForm() {
         email: email.trim().toLowerCase(),
         password,
       });
-      Alert.alert("Thành công", "Đăng ký thành công! Vui lòng đăng nhập.", [
+      Alert.alert("Success", "Sign-up successful! Please log in.", [
         { text: "OK", onPress: () => router.push("/(auth)/sign-in") },
       ]);
     } catch (err: any) {}

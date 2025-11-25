@@ -82,26 +82,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setError(null);
   };
 
+  useEffect(() => {
+    console.log("📊 AuthContext: isAuthenticated changed to", !!user);
+  }, [user]);
+
   const checkAuth = async () => {
+    console.log("🔄 checkAuth: Starting authentication check.");
     try {
       const savedToken = await AsyncStorage.getItem("userToken");
       const savedRefreshToken = await AsyncStorage.getItem("refreshToken");
       const savedUser = await AsyncStorage.getItem("userData");
 
       if (savedToken && savedUser) {
+        console.log("✅ checkAuth: Found saved token and user data.");
         setToken(savedToken);
         setRefreshToken(savedRefreshToken);
         const userData = JSON.parse(savedUser);
         setUser({ ...userData, token: savedToken });
+        console.log("➡️ checkAuth: User and token restored.", {
+          userEmail: userData.email,
+          tokenExists: !!savedToken,
+        });
+      } else {
+        console.log("ℹ️ checkAuth: No saved token or user data found.");
       }
     } catch (error) {
-      console.error("Error checking auth:", error);
+      console.error("❌ checkAuth: Error checking auth:", error);
     } finally {
       setIsLoading(false);
+      console.log(
+        "🏁 checkAuth: Finished authentication check. isLoading set to false."
+      );
     }
   };
 
   const handleRefreshToken = async (): Promise<string | null> => {
+    console.log("🔄 handleRefreshToken: Function called.");
     try {
       if (!refreshToken) {
         console.log("⚠️ No refresh token available");
@@ -137,7 +153,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       return newToken;
     } catch (error) {
-      console.error("❌ Error refreshing token:", error);
+      console.error("❌ handleRefreshToken: Error refreshing token:", error);
       await logout();
       return null;
     }
@@ -174,17 +190,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         switch (response.status) {
           case 400:
           case 401:
-            throw new Error("Email hoặc mật khẩu không chính xác");
+            throw new Error("Incorrect email or password");
           case 404:
-            throw new Error("Tài khoản không tồn tại");
+            throw new Error("Account does not exist");
           case 429:
-            throw new Error("Quá nhiều lần thử. Vui lòng thử lại sau");
+            throw new Error("Too many attempts. Please try again later");
           case 500:
           case 502:
           case 503:
-            throw new Error("Lỗi server. Vui lòng thử lại sau");
+            throw new Error("Server error. Please try again later");
           default:
-            throw new Error(errorData.message || "Đăng nhập thất bại");
+            throw new Error(errorData.message || "Sign-in failed");
         }
       }
 
@@ -199,15 +215,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await AsyncStorage.setItem("userEmail", data.user.email); // Save email for history
 
       if (data.refreshToken) {
+        console.log("💾 socialAuth: Saving refreshToken to AsyncStorage.");
         await AsyncStorage.setItem("refreshToken", data.refreshToken);
         setRefreshToken(data.refreshToken);
       }
 
       setToken(data.token);
       setUser({ ...data.user, token: data.token });
+      console.log("✅ socialAuth: User and token set in AuthContext.", {
+        user: data.user.email,
+        tokenExists: !!data.token,
+      });
     } catch (error: any) {
+      console.error(
+        "❌ socialAuth: Error during social authentication:",
+        error
+      );
       const authError: AuthError = {
-        message: error.message || "Đăng nhập thất bại",
+        message: error.message || "Sign-in failed",
         code: error.code,
       };
       setError(authError);
@@ -223,7 +248,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setError(null);
 
       const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error("Timeout: Kết nối quá lâu")), 10000)
+        setTimeout(
+          () => reject(new Error("Timeout: Connection taking too long")),
+          10000
+        )
       );
 
       const fetchPromise = fetch(`${API_URL}/users/sign-up`, {
@@ -242,28 +270,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         switch (response.status) {
           case 400:
-            throw new Error(
-              errorData.message || "Dữ liệu đăng ký không hợp lệ"
-            );
+            throw new Error(errorData.message || "Invalid sign-up data");
           case 409:
-            throw new Error("Email đã được sử dụng");
+            throw new Error("Email already in use");
           case 422:
-            throw new Error("Dữ liệu không đúng định dạng");
+            throw new Error("Invalid data format");
           case 429:
-            throw new Error("Quá nhiều lần thử. Vui lòng thử lại sau");
+            throw new Error("Too many attempts. Please try again later");
           case 500:
           case 502:
           case 503:
-            throw new Error("Lỗi server. Vui lòng thử lại sau");
+            throw new Error("Server error. Please try again later");
           default:
-            throw new Error(errorData.message || "Đăng ký thất bại");
+            throw new Error(errorData.message || "Sign-up failed");
         }
       }
 
       const data = await response.json();
 
       if (!data.token || !data.user) {
-        throw new Error("Phản hồi từ server không hợp lệ");
+        throw new Error("Invalid server response");
       }
 
       await AsyncStorage.setItem("userToken", data.token);
@@ -279,7 +305,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(data.user);
     } catch (error: any) {
       const authError: AuthError = {
-        message: error.message || "Đăng ký thất bại",
+        message: error.message || "Sign-up failed",
         code: error.code,
       };
       setError(authError);
@@ -310,7 +336,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setError(null);
 
       const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error("Timeout: Kết nối quá lâu")), 10000)
+        setTimeout(
+          () => reject(new Error("Timeout: Connection taking too long")),
+          10000
+        )
       );
 
       const fetchPromise = fetch(`${API_URL}/users/social-auth`, {
@@ -336,26 +365,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         switch (response.status) {
           case 400:
-            throw new Error(errorData.message || "Dữ liệu không hợp lệ");
+            throw new Error(errorData.message || "Invalid data");
           case 401:
-            throw new Error("Xác thực thất bại");
+            throw new Error("Authentication failed");
           case 429:
-            throw new Error("Quá nhiều lần thử. Vui lòng thử lại sau");
+            throw new Error("Too many attempts. Please try again later");
           case 500:
           case 502:
           case 503:
-            throw new Error("Lỗi server. Vui lòng thử lại sau");
+            throw new Error("Server error. Please try again later");
           default:
-            throw new Error(
-              errorData.message || `Đăng nhập ${provider} thất bại`
-            );
+            throw new Error(errorData.message || `${provider} Sign-in failed`);
         }
       }
 
       const data = await response.json();
 
       if (!data.token || !data.user) {
-        throw new Error("Phản hồi từ server không hợp lệ");
+        throw new Error("Invalid server response");
       }
 
       await AsyncStorage.setItem("userToken", data.token);
@@ -370,7 +397,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser({ ...data.user, token: data.token });
     } catch (error: any) {
       const authError: AuthError = {
-        message: error.message || "Xác thực thất bại",
+        message: error.message || "Authentication failed",
         code: error.code,
       };
       setError(authError);
@@ -381,9 +408,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
+    console.log("🚪 logout: Initiating logout process.");
     try {
       if (token && refreshToken) {
         try {
+          console.log("📤 logout: Calling logout endpoint.");
           await fetch(`${API_URL}/users/logout`, {
             method: "POST",
             headers: {
@@ -392,22 +421,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             },
             body: JSON.stringify({ refreshToken }),
           });
+          console.log("✅ logout: Logout endpoint called successfully.");
         } catch (err) {
-          console.error("Error calling logout endpoint:", err);
+          console.error("❌ logout: Error calling logout endpoint:", err);
         }
       }
 
+      console.log("🗑️ logout: Clearing AsyncStorage items.");
       await AsyncStorage.removeItem("userToken");
       await AsyncStorage.removeItem("refreshToken");
       await AsyncStorage.removeItem("userData");
 
+      console.log("🚫 logout: Clearing AuthContext state.");
       setToken(null);
       setRefreshToken(null);
       setUser(null);
 
+      console.log("➡️ logout: Redirecting to sign-in page.");
       router.replace("/(auth)/sign-in");
     } catch (error) {
-      console.error("Logout error:", error);
+      console.error("❌ logout: Logout error:", error);
     }
   };
 

@@ -12,54 +12,75 @@ import { LinearGradient } from "expo-linear-gradient";
 import { FontAwesome } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useGoogleAuth } from "@/hooks/useGoogleAuth";
+import { useAuth } from "@/contexts/AuthContext";
 
 export default function SocialAuth() {
   const router = useRouter();
-  const { user, loading, error, signInWithGoogle } = useGoogleAuth();
+  const { loading, error, signInWithGoogle } = useGoogleAuth();
+  const { user: authUser } = useAuth(); // Get user from AuthContext
+  const hasShownSuccessRef = React.useRef(false); // Use ref instead of state
+  const previousAuthUser = React.useRef(authUser);
 
   console.log("🎨 SocialAuth Component State:", {
     loading,
-    hasUser: !!user,
+    hasAuthUser: !!authUser,
     hasError: !!error,
+    hasShownSuccess: hasShownSuccessRef.current,
   });
 
   React.useEffect(() => {
-    if (user) {
-      console.log("✅ User authenticated successfully:", user.email);
+    // Only show success when:
+    // 1. AuthContext user is set (authUser exists)
+    // 2. We haven't shown success yet (hasShownSuccessRef.current is false)
+    // 3. Previous user was null (to ensure this is a new login, not an update)
+    if (
+      authUser &&
+      !hasShownSuccessRef.current &&
+      previousAuthUser.current === null
+    ) {
+      console.log("✅ User authenticated successfully:", authUser.email);
+      hasShownSuccessRef.current = true; // Mark as shown
 
-      // Small delay to ensure browser is dismissed
+      // Small delay to ensure token is saved
       setTimeout(() => {
         Alert.alert(
-          "Đăng nhập thành công! ✅",
-          `Xin chào ${user.displayName || user.email}`,
+          "Sign in successful! ✅",
+          `Welcome ${authUser.username || authUser.email}`,
           [
             {
               text: "OK",
               onPress: () => {
                 // Điều hướng về trang chính
-                router.replace("/");
+                router.replace("/home/home-screen");
               },
             },
           ]
         );
-      }, 300);
+      }, 500); // Increase delay to 500ms
     }
+
+    // Update previous user reference
+    previousAuthUser.current = authUser;
+  }, [authUser]);
+
+  React.useEffect(() => {
     if (error) {
       console.error("❌ Authentication error:", error);
+      hasShownSuccessRef.current = false; // Reset flag on error
 
       // Small delay before showing error
       setTimeout(() => {
-        Alert.alert("Lỗi đăng nhập", error);
+        Alert.alert("Sign-in Error", error);
       }, 300);
     }
-  }, [user, error]);
+  }, [error]);
 
   return (
     <View style={styles.container}>
       {/* Divider */}
       <View style={styles.dividerContainer}>
         <View style={styles.dividerLine} />
-        <Text style={styles.dividerText}>hoặc</Text>
+        <Text style={styles.dividerText}>or</Text>
         <View style={styles.dividerLine} />
       </View>
 
@@ -87,7 +108,7 @@ export default function SocialAuth() {
           ) : (
             <>
               <FontAwesome name="google" size={20} color="#fff" />
-              <Text style={styles.googleButtonText}>Đăng nhập với Google</Text>
+              <Text style={styles.googleButtonText}>Sign in with Google</Text>
             </>
           )}
         </LinearGradient>
