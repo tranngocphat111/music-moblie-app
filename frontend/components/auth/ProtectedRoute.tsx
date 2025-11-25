@@ -20,9 +20,14 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
   const segments = useSegments();
 
   useEffect(() => {
-    if (isLoading) return;
+    console.log("🛡️ ProtectedRoute - isAuthenticated:", isAuthenticated, "isLoading:", isLoading, "segments:", segments);
+    if (isLoading) {
+      console.log("🛡️ ProtectedRoute - Still loading, returning.");
+      return;
+    }
 
     const inAuthGroup = segments[0] === "(auth)";
+    console.log("🛡️ ProtectedRoute - inAuthGroup:", inAuthGroup);
 
     if (!isAuthenticated && !inAuthGroup) {
       // User is not authenticated and trying to access protected route
@@ -31,7 +36,7 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
     } else if (isAuthenticated && inAuthGroup) {
       // User is authenticated but in auth routes, redirect to home
       console.log("✅ Authenticated - redirecting to home");
-      router.replace("/");
+      router.replace("/home/home-screen");
     }
   }, [isAuthenticated, isLoading, segments]);
 

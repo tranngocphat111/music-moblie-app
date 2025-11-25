@@ -66,22 +66,22 @@ export default function ResetStep({
     setConfirmError("");
 
     if (!password.trim()) {
-      setPasswordError("Mật khẩu là bắt buộc");
+      setPasswordError("Password is required");
       return;
     }
 
     if (password.length < 6) {
-      setPasswordError("Mật khẩu phải có ít nhất 6 ký tự");
+      setPasswordError("Password must be at least 6 characters");
       return;
     }
 
     if (!confirmPassword.trim()) {
-      setConfirmError("Vui lòng xác nhận mật khẩu");
+      setConfirmError("Please confirm your password");
       return;
     }
 
     if (password !== confirmPassword) {
-      setConfirmError("Mật khẩu không khớp");
+      setConfirmError("Passwords do not match");
       return;
     }
 
@@ -105,7 +105,7 @@ export default function ResetStep({
           </View>
           <TextInput
             style={styles.input}
-            placeholder="Mật khẩu mới"
+            placeholder="New Password"
             placeholderTextColor="rgba(255, 255, 255, 0.4)"
             secureTextEntry={secureText}
             value={password}
@@ -152,7 +152,7 @@ export default function ResetStep({
           </View>
           <TextInput
             style={styles.input}
-            placeholder="Xác nhận mật khẩu"
+            placeholder="Confirm Password"
             placeholderTextColor="rgba(255, 255, 255, 0.4)"
             secureTextEntry={secureTextConfirm}
             value={confirmPassword}
@@ -199,7 +199,7 @@ export default function ResetStep({
             {isLoading ? (
               <ActivityIndicator color="#fff" />
             ) : (
-              <Text style={styles.buttonText}>Đổi mật khẩu</Text>
+              <Text style={styles.buttonText}>Change Password</Text>
             )}
           </LinearGradient>
         </TouchableOpacity>

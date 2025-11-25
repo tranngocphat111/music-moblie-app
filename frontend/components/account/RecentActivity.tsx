@@ -73,11 +73,14 @@ export default function RecentActivity() {
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
+    console.log("🎵 RecentActivity - User:", user ? user.email : "No user");
     fetchRecentSongs();
   }, [user]);
 
   const fetchRecentSongs = async (isRefreshing = false) => {
+    console.log("🎵 fetchRecentSongs - User email for fetch:", user?.email);
     if (!user?.email) {
+      console.log("🎵 fetchRecentSongs - No user email, skipping fetch.");
       setLoading(false);
       return;
     }

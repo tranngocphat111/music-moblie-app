@@ -28,32 +28,52 @@ export const useGoogleAuth = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { socialAuth } = useAuth();
-
+  const redirectUri = makeRedirectUri({ useProxy: true });
+  console.log(
+    "Generated Redirect URI (for Google Cloud Console):",
+    redirectUri
+  );
   const [request, response, promptAsync] = Google.useAuthRequest({
     iosClientId: GOOGLE_CLIENT_ID_IOS,
     androidClientId: GOOGLE_CLIENT_ID_ANDROID,
     webClientId: GOOGLE_CLIENT_ID_WEB, // Add Web Client ID for ID token
     scopes: ["profile", "email"],
+    redirectUri: redirectUri,
   });
 
+  console.log("🔍 useGoogleAuth render: Current response object:", response);
+
   useEffect(() => {
-    if (response?.type === "success") {
-      // Dismiss browser immediately on success
-      WebBrowser.dismissBrowser();
-      handleGoogleResponse(response);
-    } else if (response?.type === "error") {
-      console.error("❌ Google Auth Error:", response.error);
-      WebBrowser.dismissBrowser();
-      setError(response.error?.message || "Đăng nhập Google thất bại");
-      setLoading(false);
-    } else if (response?.type === "dismiss" || response?.type === "cancel") {
-      console.log("⚠️ User cancelled Google Sign-In");
-      WebBrowser.dismissBrowser();
-      setLoading(false);
+    if (response) {
+      console.log("🔍 useEffect: Google Auth response detected.", {
+        responseType: response.type,
+        response: response,
+      });
+      console.log(
+        "🔄 useEffect detected Google Auth response. Type:",
+        response.type
+      );
+      if (response.type === "success") {
+        console.log(
+          "✅ Google Auth success response. Dismissing browser and handling response."
+        );
+        WebBrowser.dismissBrowser();
+        handleGoogleResponse(response);
+      } else if (response.type === "error") {
+        console.error("❌ Google Auth Error:", response.error);
+        WebBrowser.dismissBrowser();
+        setError(response.error?.message || "Google Sign-in failed");
+        setLoading(false);
+      } else if (response.type === "dismiss" || response.type === "cancel") {
+        console.log("⚠️ User cancelled or dismissed Google Sign-In.");
+        WebBrowser.dismissBrowser();
+        setLoading(false);
+      }
     }
   }, [response]);
 
   const handleGoogleResponse = async (response: any) => {
+    console.log("🚀 handleGoogleResponse started.");
     try {
       setLoading(true);
       setError(null);
@@ -66,14 +86,18 @@ export const useGoogleAuth = () => {
       const { authentication } = response;
 
       if (!authentication?.accessToken) {
+        console.error("🚫 No access token received from Google.");
         throw new Error("No access token received from Google");
       }
 
-      console.log("📡 Fetching user info from Google...");
+      console.log("📡 Fetching user info from Google with accessToken.");
 
       // Fetch user info from Google with timeout
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10000); // 10s timeout
+      const timeoutId = setTimeout(() => {
+        console.warn("⏰ Google user info fetch timed out.");
+        controller.abort();
+      }, 10000); // 10s timeout
 
       const userInfoResponse = await fetch(
         "https://www.googleapis.com/oauth2/v2/userinfo",
@@ -86,16 +110,20 @@ export const useGoogleAuth = () => {
       clearTimeout(timeoutId);
 
       if (!userInfoResponse.ok) {
+        console.error(
+          "❌ Failed to fetch user info from Google. Status:",
+          userInfoResponse.status
+        );
         throw new Error("Failed to fetch user info from Google");
       }
 
       const googleUser = await userInfoResponse.json();
-      console.log("👤 Google User Info:", {
+      console.log("👤 Google User Info fetched:", {
         email: googleUser.email,
         name: googleUser.name,
       });
 
-      console.log("🔐 Authenticating with backend...");
+      console.log("🔐 Authenticating with backend using socialAuth.");
 
       // Authenticate with backend
       await socialAuth({
@@ -107,6 +135,10 @@ export const useGoogleAuth = () => {
         accessToken: authentication.accessToken,
       });
 
+      console.log(
+        "✅ handleGoogleResponse: socialAuth completed successfully."
+      );
+
       setUser({
         id: googleUser.id,
         email: googleUser.email,
@@ -117,7 +149,9 @@ export const useGoogleAuth = () => {
         familyName: googleUser.family_name,
       });
 
-      console.log("✅ Google Auth successful - User logged in");
+      console.log(
+        "✅ Google Auth successful - User logged in and state updated."
+      );
     } catch (err: any) {
       console.error("❌ Error in handleGoogleResponse:", err);
 
@@ -125,19 +159,23 @@ export const useGoogleAuth = () => {
       WebBrowser.dismissBrowser();
 
       // Better error messages
-      let errorMessage = "Đăng nhập Google thất bại";
+      let errorMessage = "Google Sign-in failed";
       if (err.name === "AbortError") {
-        errorMessage = "Timeout: Không thể kết nối đến Google";
+        errorMessage = "Timeout: Cannot connect to Google";
       } else if (err.message.includes("network")) {
-        errorMessage = "Lỗi kết nối mạng";
+        errorMessage = "Network connection error";
       } else if (err.message) {
         errorMessage = err.message;
       }
 
       setError(errorMessage);
       setUser(null);
+      console.log(
+        "🚫 handleGoogleResponse finished with error. Loading set to false."
+      );
     } finally {
       setLoading(false);
+      console.log("🏁 handleGoogleResponse finished. Loading set to false.");
     }
   };
 
@@ -151,7 +189,9 @@ export const useGoogleAuth = () => {
         throw new Error("Google Auth request not initialized");
       }
 
+      console.log("🚀 Calling promptAsync() for Google Sign-In...");
       await promptAsync();
+      console.log("🔍 signInWithGoogle: Response from promptAsync:", response);
 
       // Fallback: Force dismiss browser after 15 seconds if still open
       setTimeout(() => {
@@ -161,7 +201,7 @@ export const useGoogleAuth = () => {
     } catch (err: any) {
       console.error("❌ Error in signInWithGoogle:", err);
       WebBrowser.dismissBrowser();
-      setError(err.message || "Không thể khởi động đăng nhập Google");
+      setError(err.message || "Cannot start Google Sign-in");
       setLoading(false);
     }
   };

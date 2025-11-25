@@ -178,11 +178,11 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   logo: {
-    width: 120,
-    height: 120,
+    width: 180,
+    height: 180,
   },
   welcomeText: {
-    fontSize: 32,
+    fontSize: 32, 
     fontWeight: "800",
     color: "#fff",
     marginBottom: 8,

@@ -51,7 +51,10 @@ const USER_DATA_KEY = "userData";
  */
 const createTimeoutPromise = (duration: number) => {
   return new Promise((_, reject) =>
-    setTimeout(() => reject(new Error("Timeout: Kết nối quá lâu")), duration)
+    setTimeout(
+      () => reject(new Error("Timeout: Connection taking too long")),
+      duration
+    )
   );
 };
 
@@ -65,25 +68,25 @@ const handleApiError = (
 ) => {
   switch (response.status) {
     case 400:
-      throw new Error(errorData.message || `Dữ liệu ${context} không hợp lệ`);
+      throw new Error(errorData.message || `Invalid ${context} data`);
     case 401:
-      throw new Error("Không có quyền truy cập. Vui lòng đăng nhập lại");
+      throw new Error("Unauthorized. Please log in again");
     case 403:
-      throw new Error("Phiên làm việc hết hạn. Vui lòng đăng nhập lại");
+      throw new Error("Session expired. Please log in again");
     case 404:
-      throw new Error(errorData.message || "Không tìm thấy dữ liệu");
+      throw new Error(errorData.message || "Data not found");
     case 409:
-      throw new Error("Email đã được sử dụng");
+      throw new Error("Email already in use");
     case 422:
-      throw new Error("Dữ liệu không đúng định dạng");
+      throw new Error("Invalid data format");
     case 429:
-      throw new Error("Quá nhiều lần thử. Vui lòng thử lại sau");
+      throw new Error("Too many attempts. Please try again later");
     case 500:
     case 502:
     case 503:
-      throw new Error("Lỗi server. Vui lòng thử lại sau");
+      throw new Error("Server error. Please try again later");
     default:
-      throw new Error(errorData.message || `${context} thất bại`);
+      throw new Error(errorData.message || `${context} failed`);
   }
 };
 
@@ -108,13 +111,13 @@ export const signIn = async (
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
-      handleApiError(response, errorData, "Đăng nhập");
+      handleApiError(response, errorData, "Sign-in");
     }
 
     const data = await response.json();
 
     if (!data.token || !data.user) {
-      throw new Error("Phản hồi từ server không hợp lệ");
+      throw new Error("Invalid server response");
     }
 
     // Save to storage
@@ -127,7 +130,7 @@ export const signIn = async (
     return data;
   } catch (error) {
     if (error instanceof TypeError && error.message.includes("fetch")) {
-      throw new Error("Không thể kết nối đến server. Kiểm tra kết nối mạng");
+      throw new Error("Cannot connect to server. Check network connection");
     }
     throw error;
   }
@@ -155,13 +158,13 @@ export const signUp = async (
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
-      handleApiError(response, errorData, "Đăng ký");
+      handleApiError(response, errorData, "Sign-up");
     }
 
     const data = await response.json();
 
     if (!data.token || !data.user) {
-      throw new Error("Phản hồi từ server không hợp lệ");
+      throw new Error("Invalid server response");
     }
 
     // Save to storage
@@ -174,7 +177,7 @@ export const signUp = async (
     return data;
   } catch (error) {
     if (error instanceof TypeError && error.message.includes("fetch")) {
-      throw new Error("Không thể kết nối đến server. Kiểm tra kết nối mạng");
+      throw new Error("Cannot connect to server. Check network connection");
     }
     throw error;
   }
@@ -191,7 +194,7 @@ export const fetchUserProfile = async (token: string): Promise<User> => {
     });
   } catch (error) {
     if (error instanceof TypeError && error.message.includes("fetch")) {
-      throw new Error("Không thể kết nối đến server. Kiểm tra kết nối mạng");
+      throw new Error("Cannot connect to server. Check network connection");
     }
     throw error;
   }
@@ -217,7 +220,7 @@ export const updateProfile = async (
     return updatedUser;
   } catch (error) {
     if (error instanceof TypeError && error.message.includes("fetch")) {
-      throw new Error("Không thể kết nối đến server. Kiểm tra kết nối mạng");
+      throw new Error("Cannot connect to server. Check network connection");
     }
     throw error;
   }
@@ -238,7 +241,7 @@ export const changePassword = async (
     });
   } catch (error) {
     if (error instanceof TypeError && error.message.includes("fetch")) {
-      throw new Error("Không thể kết nối đến server. Kiểm tra kết nối mạng");
+      throw new Error("Cannot connect to server. Check network connection");
     }
     throw error;
   }
@@ -286,7 +289,7 @@ export const forgotPassword = async (
       console.log(`❌ [AUTH-SERVICE] Response not OK: ${response.status}`);
       const errorData = await response.json().catch(() => ({}));
       console.log(`❌ [AUTH-SERVICE] Error data:`, errorData);
-      handleApiError(response, errorData, "Gửi mã OTP");
+      handleApiError(response, errorData, "Send OTP");
     }
 
     const data = await response.json();
@@ -302,7 +305,7 @@ export const forgotPassword = async (
     console.error(`❌ [AUTH-SERVICE] Error message: ${error.message}`);
 
     if (error instanceof TypeError && error.message.includes("fetch")) {
-      throw new Error("Không thể kết nối đến server. Kiểm tra kết nối mạng");
+      throw new Error("Cannot connect to server. Check network connection");
     }
     throw error;
   }
@@ -329,13 +332,13 @@ export const verifyOTP = async (
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
-      handleApiError(response, errorData, "Xác thực OTP");
+      handleApiError(response, errorData, "Verify OTP");
     }
 
     return response.json();
   } catch (error) {
     if (error instanceof TypeError && error.message.includes("fetch")) {
-      throw new Error("Không thể kết nối đến server. Kiểm tra kết nối mạng");
+      throw new Error("Cannot connect to server. Check network connection");
     }
     throw error;
   }
@@ -362,13 +365,13 @@ export const resetPassword = async (
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
-      handleApiError(response, errorData, "Đặt lại mật khẩu");
+      handleApiError(response, errorData, "Reset password");
     }
 
     return response.json();
   } catch (error) {
     if (error instanceof TypeError && error.message.includes("fetch")) {
-      throw new Error("Không thể kết nối đến server. Kiểm tra kết nối mạng");
+      throw new Error("Cannot connect to server. Check network connection");
     }
     throw error;
   }

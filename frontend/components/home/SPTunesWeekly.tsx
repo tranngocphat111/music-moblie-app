@@ -169,9 +169,9 @@ const SPTunesWeekly: React.FC = () => {
     />
   );
 
-  // Hàm render khi có lỗi
+  // Render error function
   const renderError = () => (
-    <Text style={styles.errorText}>Lỗi khi tải ca sĩ: {error}</Text>
+    <Text style={styles.errorText}>Error loading artists: {error}</Text>
   );
 
   return (

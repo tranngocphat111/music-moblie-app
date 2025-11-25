@@ -4,7 +4,7 @@
     "slug": "music-moblie-app",
     "version": "1.0.0",
     "orientation": "portrait",
-    "scheme": "music-moblie-app",
+    "scheme": "com.sptunes.musicmobileapp",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "icon": "./assets/images/logo.png",
@@ -80,9 +80,9 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "3abd1a3f-eebf-4470-a8d8-898506382905"
+        "projectId": "0fb4e36a-bd27-45c1-997e-6118bdca0058"
       }
     },
-    "owner": "thinh22691361"
+    "owner": "sptunesadmin"
   }
 }

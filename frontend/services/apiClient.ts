@@ -85,6 +85,9 @@ apiClient.interceptors.response.use(
       !originalRequest._retry &&
       (error.response.data as any)?.code === "TOKEN_EXPIRED"
     ) {
+      console.log(
+        "🚨 apiClient: 401 error detected with TOKEN_EXPIRED. Attempting refresh."
+      );
       if (isRefreshing) {
         // Queue this request while refresh is in progress
         return new Promise((resolve, reject) => {
@@ -148,7 +151,9 @@ apiClient.interceptors.response.use(
         processQueue(refreshError, null);
 
         // Redirect to login screen
-        router.replace("/(auth)/sign-in");
+        console.log(
+          "❌ apiClient: Redirecting to sign-in due to token refresh failure."
+        );
 
         return Promise.reject(refreshError);
       } finally {
